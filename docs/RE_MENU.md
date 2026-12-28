@@ -64,8 +64,11 @@ lee/escribe la prop en el store y la persiste. El loader solo garantiza que la r
 - **Sin submenú propio.** Las features del mod se integran en los menús Fuji **ya existentes**, reusando sus controles
   stock. No se crea escena nueva ni filas nuevas donde ya haya un control que sirva.
 - **Mapeo por feature:**
-  - **Film-sim (base CC propia):** entra en la lista **FILM SIMULATION** existente — añadir/override de una entrada vía
-    el develop param `reccf` (setter FilmSimulation @0x31796d0). No requiere fila de menú nueva.
+  - **Film-sim (sim propia, base CC):** se **AÑADE** como entrada NUEVA a la lista **FILM SIMULATION** (las de fábrica
+    se conservan; sumamos una). Requiere: (1) registro nuevo en el enum de film-sim; (2) su color por develop-params
+    sobre la **LUT base de CC** (código `0xb`) + nuestros offsets; (3) **fila nueva** en la escena de la lista (vía cara
+    de inserción en escena nativa). El develop dispatch debe aceptar el código nuevo y rutearlo a la base CC sin caer a
+    fallback — **a verificar**.
   - **Grano:** sobre el control **GRAIN EFFECT** existente (roughness + size). Remapear sus valores a nuestros niveles;
     si se quieren más que los stock (suave/medio/fuerte × Small/Med), **extender el enum Setp** de ese control (añadir
     registros en `0x1ef1aa8`).
