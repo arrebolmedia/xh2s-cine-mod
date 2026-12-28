@@ -1,0 +1,66 @@
+{
+  "mod": "xh2s-cine-mod",
+  "firmware": "7.30",
+  "dat": "FWUP0027.DAT",
+  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (loader FJMODP01 + payload); el DAT 7.30 NO se reescribe. file_off = VA - base del stream. 'active' = montado; 'pending_payload'/'pending_re' = declarado, aun no montable.",
+  "streams": {
+    "stream_00": { "dat_off": "0x300274", "base_va": "0x1421000", "role": "OS / lenscom" },
+    "stream_01": { "dat_off": "0x840274", "base_va": "0x2cca000", "role": "app / tarea AF" }
+  },
+  "features": [
+    {
+      "id": "fix2_timing",
+      "name": "AF timing 36->32 ms",
+      "menu": { "item": "AFfix", "default": "on" },
+      "status": "active",
+      "verified": "byte+disasm vs streams 7.30 (idem 7.31)",
+      "stream": "stream_00",
+      "words": [
+        { "file_off": "0x2e11fc", "va": "0x17021fc", "old": "0x52919415", "new": "0x528fa015", "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00" },
+        { "file_off": "0x2e14a0", "va": "0x17024a0", "old": "0x52919415", "new": "0x528fa015", "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00" },
+        { "file_off": "0x2e14c0", "va": "0x17024c0", "old": "0x52919400", "new": "0x528fa000", "asm": "movz w0,#0x8ca0 -> movz w0,#0x7d00" }
+      ]
+    },
+    {
+      "id": "fix1_gate",
+      "name": "AF gate (no descartar medicion tras mover lente)",
+      "menu": { "item": "AFfix", "default": "on" },
+      "status": "active",
+      "verified": "byte+ancla estructural vs 7.31; gate re-localizado para 7.30",
+      "caveat": "La polaridad del b.eq CONTRADICE la etiqueta 'no descartar': el NOP podria FORZAR el descarte. Efecto real NO demostrable estaticamente. Confirmar en camara (A/B) antes de shippear. No afirmar que 'mejora el AF'.",
+      "stream": "stream_01",
+      "words": [
+        { "file_off": "0x77e360", "va": "0x3448360", "old": "0x540000e0", "new": "0xd503201f", "asm": "b.eq 0x344837c -> nop" }
+      ]
+    },
+    {
+      "id": "shutter_display_angle",
+      "name": "Shutter Display: Speed / Angle",
+      "menu": { "item": "Shutter Display", "default": "off", "select": ["Speed", "Angle"] },
+      "status": "pending_payload",
+      "verified": "RE completo + demo en emulador (foto-M). Trampolin de 48 B.",
+      "blocker": "Requiere region payload (trampolin) + hook word; aun no empaquetado. Falta Movie-M por Q-menu y glifo.",
+      "stream": "stream_01",
+      "hook_va": "0x54e88_lazyapp",
+      "trampoline_va": "0x504c138"
+    },
+    {
+      "id": "color_sim_lut",
+      "name": "Film sim propia (PROVIA + look) + Color Chrome en video",
+      "menu": { "item": "Film Sim", "default": "off" },
+      "status": "pending_payload",
+      "verified": "RE resuelto + prototipo en harness (emulador). Cubo 17^3 horneado.",
+      "blocker": "Via override de params de develop (0xffd02000) / banco LUT 3D (0x1d1dd88); falta cablear region+words. No validado en camara.",
+      "stream": "stream_01"
+    },
+    {
+      "id": "scurve_focus",
+      "name": "S-curve focus pull (cinematico)",
+      "menu": { "item": "smooth Fuji / S-curve", "default": "on" },
+      "status": "pending_re",
+      "verified": "Diseno+simulacion listos (tools/scurve_model.py, scurve_default_profile.json).",
+      "blocker": "Logica NUEVA inyectada en el drive de foco; requiere RE/disasm del path de AF (bloqueado en este entorno -> Ghidra local). Sin offsets no es montable.",
+      "stream": "stream_01"
+    }
+  ]
+}
