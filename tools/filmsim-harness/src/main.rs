@@ -31,6 +31,7 @@ use std::path::PathBuf;
 // ---- Offsets de registro RIFP (desde 0xffd02000), verificados en el crate ----
 const GAINS: u64 = 0x4168;
 const SWITCHES: u64 = 0x4200; // bit8 matriz de color, bit16 curvas de tono
+const MATRIX: u64 = 0x4204; // matriz de color RGB (9 coef 13-bit, layout "no packed")
 const STEPS: u64 = 0x421c;
 const CURVES: [u64; 3] = [0x4224, 0x4264, 0x42a4];
 const YCBCR: u64 = 0x5200;
@@ -218,28 +219,77 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
     // Tabla de niveles lineales 14-bit construida desde black/white/WB del RAF.
     let levels = raf_levels(m.black, m.white, m.wb, ev);
 
-    let base = ColourPath::from_words(words_fn(&provia_template_words()));
-    let custom_sat_curve = ColourPath::from_words(words_fn(&custom_sat_curve_words()));
-    let lut_bytes = teal_orange_lut_bytes();
-    let lut = FilmLut::from_table_bytes(&lut_bytes, TO_RGB, BT601)
-        .expect("el LUT 3D propio debe decodificar");
-    let custom_lut = ColourPath::from_words(words_fn(&provia_template_words())).with_lut(Some(lut));
+    // Modo estudio Classic Chrome (`--cc`): base CC + escalera de saturación +
+    // tweak de piel. Si no, los 3 sims habituales (base PROVIA + 2 custom).
+    let cc = args.iter().any(|a| a == "--cc");
+    let ourcube = args.iter().any(|a| a == "--ourcube");
+    let jobs: Vec<(String, ColourPath)> = if ourcube {
+        // Cubo propio: base PROVIA + 5 variantes (piel naranja + split-tone),
+        // más CC-por-registros como referencia. Cada variante vuelca su .bin.
+        // v2 y v3 elegidas; cada una con Color de Fuji +2 y +4 (multiplicador de
+        // croma sobre CC_BASE_CHROMA: +2->1.24, +4->1.48; antes 1.0 = 0.82, apagado).
+        let v2 = (0.05f64, 0.035f64, 0.030f64);
+        let v3 = (0.07f64, 0.050f64, 0.045f64);
+        let cfgs = [
+            ("v2_sat2", LookCfg { skin_orange: v2.0, deep_teal: v2.1, mid_red: v2.2, color_sat: 1.24 }),
+            ("v2_sat4", LookCfg { skin_orange: v2.0, deep_teal: v2.1, mid_red: v2.2, color_sat: 1.48 }),
+            ("v3_sat2", LookCfg { skin_orange: v3.0, deep_teal: v3.1, mid_red: v3.2, color_sat: 1.24 }),
+            ("v3_sat4", LookCfg { skin_orange: v3.0, deep_teal: v3.1, mid_red: v3.2, color_sat: 1.48 }),
+        ];
+        let mut jobs = vec![
+            (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
+            (
+                format!("{prefix}_cc_skinwarm"),
+                ColourPath::from_words(words_fn(&cc_words(1.05, true))),
+            ),
+        ];
+        for (tag, cfg) in cfgs {
+            let lut_bytes = our_cube_lut_bytes(&cfg);
+            let cube_file = out_dir.join(format!("our_cube_{tag}.bin"));
+            std::fs::write(&cube_file, &lut_bytes).expect("volcar cubo");
+            let lut = FilmLut::from_table_bytes(&lut_bytes, TO_RGB, BT601)
+                .expect("nuestro cubo debe decodificar (matrices != 0, nodos != 0)");
+            jobs.push((
+                format!("{prefix}_ourcube_{tag}"),
+                ColourPath::from_words(words_fn(&provia_template_words())).with_lut(Some(lut)),
+            ));
+        }
+        println!("[cubo] 5 variantes autoreadas en {}", out_dir.display());
+        jobs
+    } else if cc {
+        cc_variants()
+            .into_iter()
+            .map(|(suffix, words)| (suffix.to_string(), ColourPath::from_words(words_fn(&words))))
+            .collect()
+    } else {
+        let lut_bytes = teal_orange_lut_bytes();
+        let lut = FilmLut::from_table_bytes(&lut_bytes, TO_RGB, BT601)
+            .expect("el LUT 3D propio debe decodificar");
+        vec![
+            (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
+            (
+                format!("{prefix}_custom_sat_curve"),
+                ColourPath::from_words(words_fn(&custom_sat_curve_words())),
+            ),
+            (
+                format!("{prefix}_custom_lut"),
+                ColourPath::from_words(words_fn(&provia_template_words())).with_lut(Some(lut)),
+            ),
+        ]
+    };
 
-    for (suffix, path) in [
-        ("base", &base),
-        ("custom_sat_curve", &custom_sat_curve),
-        ("custom_lut", &custom_lut),
-    ] {
+    for (name, path) in &jobs {
         let full = render_rgb(&raw, path, &levels, width, lines);
         // Orientación (flip de la cámara) sobre el RGB revelado, luego preview.
         let (oriented, ow0, oh0) = apply_flip(&full, width, lines, m.flip);
         let (small, ow, oh) = downscale_rgb(&oriented, ow0, oh0, MAX_WIDTH);
-        let file = out_dir.join(format!("{prefix}_{suffix}.png"));
+        let file = out_dir.join(format!("{name}.png"));
         write_png(&file, ow, oh, &small).expect("escribir PNG");
-        println!("[{prefix}_{suffix}] stages: {}", path.describe());
+        println!("[{name}] stages: {}", path.describe());
         println!("           -> {} ({ow}x{oh})", file.display());
     }
-    println!("\nOK (FIDELIDAD): 3 PNG '{prefix}_*' escritos en {}", out_dir.display());
+    let n = jobs.len();
+    println!("\nOK (FIDELIDAD{}): {n} PNG escritos en {}", if cc { ", Classic Chrome" } else { "" }, out_dir.display());
 }
 
 /// Nombre base del RAF saneado a `[a-z0-9_]` para usarlo como prefijo de salida.
@@ -354,6 +404,114 @@ fn downscale_rgb(rgb: &[u8], w: usize, h: usize, max_w: usize) -> (Vec<u8>, usiz
         }
     }
     (out, tw, th)
+}
+
+// ---------------------------------------------------------------------------
+// Estudio "Classic Chrome": base CC + escalera de saturación + tweak de piel
+// ---------------------------------------------------------------------------
+//
+// IMPORTANTE (rigor): los parámetros EXACTOS de Classic Chrome del firmware
+// (matriz/croma/curvas/bandas de luma y su LUT 3D del banco @0x1d1dd88) **no**
+// están en este entorno: el emulador NO los trae como datos estáticos (solo
+// modela la ruta de color genérica y valida CC leyendo los registros que
+// programa un run con firmware real), no hay fixtures capturados (rifp-*.json)
+// en el repo, y no hay imagen de firmware para bootear y capturar
+// (XT5_RIFP_CAPTURE). Por eso `cc_words` es una **APROXIMACIÓN por registros
+// (INFERIDA)** del *look* de Classic Chrome, no sus coeficientes reales:
+//   - croma (saturación) por debajo de 1.0: CC es de color apagado/mate;
+//   - curva tonal con sombras más profundas y altas luces retenidas;
+//   - bandas de luma de PROVIA como sustituto (las de CC se desconocen);
+//   - matriz de color identidad (no invento el *hue* exacto de CC).
+// Captura los rasgos VISIBLES y defendibles de CC (apagado + contraste), no su
+// firma de tono/hue exacta. Documentado así en el README y el reporte.
+
+/// Croma base (saturación) de la aproximación de Classic Chrome, en unidades
+/// 0x400 (1.0). 0.82 = apagado respecto a PROVIA. INFERIDO.
+const CC_BASE_CHROMA: f64 = 0.82;
+
+/// Matriz de color "calidez de piel" (unidad 0x400). Cada fila suma 0x400, así
+/// que los GRISES se preservan (sin tinte de WB); los colores cálidos (piel,
+/// dominante en rojo) se saturan/calientan más que los fríos. No es selectiva
+/// por tono real (el pipeline no lo permite sin el stage selective/extra
+/// colour), pero dirige el efecto a la piel sin volverla naranja ni magenta.
+/// INFERIDA (ajustada a ojo sobre el retrato).
+const SKIN_WARM_MATRIX: [[i32; 3]; 3] = [
+    [1085, -31, -30], // R: +saturación/calidez (suma 1024)
+    [0, 1024, 0],     // G: sin cambio
+    [-10, -20, 1054], // B: +saturación menor que R -> sesgo cálido (suma 1024)
+];
+
+/// OETF sRGB (nivel lineal 0..1 -> valor de display 0..1). Réplica de
+/// `xtrans::srgb_byte` en f64. VERIFICADO contra el crate.
+fn srgb_oetf(l: f64) -> f64 {
+    let l = l.clamp(0.0, 1.0);
+    if l <= 0.0031308 {
+        12.92 * l
+    } else {
+        1.055 * l.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Curva tonal estilo Classic Chrome (INFERIDA). CLAVE: una curva activa
+/// REEMPLAZA la codificación sRGB declarada (imaging_colour.rs:115-116), así que
+/// la curva DEBE incluir el OETF sRGB y encima aplicar el *look* de CC: negros
+/// ligeramente levantados (mate/"polvoriento", firma de CC), contraste suave en
+/// medios y altas luces apenas retenidas. Con `lift=0, ceil=1, a=0` sería
+/// idéntica a la base PROVIA. 31 puntos 14-bit.
+fn classic_chrome_curve() -> [u16; POINTS] {
+    std::array::from_fn(|i| {
+        let t = i as f64 / (POINTS - 1) as f64; // nivel lineal de entrada
+        let mut d = srgb_oetf(t); // valor de display (= codificación declarada)
+        // Contraste suave en espacio de display.
+        let a = 0.10;
+        let s = d * d * (3.0 - 2.0 * d);
+        d = d * (1.0 - a) + s * a;
+        // Mate: negros a ~0.04, blancos a ~0.97 (flat, look documental de CC).
+        let (lift, ceil) = (0.04, 0.97);
+        d = lift + (ceil - lift) * d;
+        (d.clamp(0.0, 1.0) * 16383.0).round() as u16
+    })
+}
+
+/// Words de la aproximación Classic Chrome: PROVIA (gains, BT.601, bandas de
+/// luma) + curva CC + croma `CC_BASE_CHROMA * chroma_scale`; con `warm`, añade
+/// la matriz de color de calidez de piel. INFERIDA (ver nota arriba).
+fn cc_words(chroma_scale: f64, warm: bool) -> BTreeMap<u64, u32> {
+    let mut w = provia_template_words();
+
+    // Curva tonal CC (igual en R,G,B). STEPS=0 => nudos uniformes.
+    w.insert(SWITCHES, w.get(&SWITCHES).copied().unwrap_or(0) | 1 << 16);
+    w.insert(STEPS, 0);
+    w.insert(STEPS + 4, 0);
+    let curve = classic_chrome_curve();
+    for at in CURVES {
+        set_curve(&mut w, at, &curve);
+    }
+
+    // Croma (saturación) apagada, escalable.
+    let k = (0x400 as f64 * CC_BASE_CHROMA * chroma_scale).round().clamp(0.0, 8191.0) as u32;
+    w.insert(YC_SWITCHES, w.get(&YC_SWITCHES).copied().unwrap_or(0) | 1 << 4);
+    w.insert(CHROMA, k & 0x1fff);
+    w.insert(CHROMA + 4, k & 0x1fff);
+
+    // Tweak de piel: matriz de color cálida (preserva grises).
+    if warm {
+        w.insert(SWITCHES, w.get(&SWITCHES).copied().unwrap_or(0) | 1 << 8);
+        set_matrix(&mut w, MATRIX, SKIN_WARM_MATRIX, false);
+    }
+    w
+}
+
+/// Las variantes del estudio Classic Chrome: (sufijo de archivo, words).
+fn cc_variants() -> Vec<(&'static str, BTreeMap<u64, u32>)> {
+    vec![
+        ("cc_base", cc_words(1.0, false)),
+        ("cc_sat090", cc_words(0.9, false)),
+        ("cc_sat100", cc_words(1.0, false)),
+        ("cc_sat110", cc_words(1.1, false)),
+        ("cc_sat120", cc_words(1.2, false)),
+        ("cc_skinwarm", cc_words(1.05, true)),
+    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -514,6 +672,96 @@ fn teal_orange_lut_bytes() -> Vec<u8> {
                     b as f64 / (axis - 1) as f64,
                 ];
                 let o = teal_orange(inp);
+                let node: [u32; 3] =
+                    std::array::from_fn(|c| (o[c] * 4095.0).round().clamp(0.0, 4095.0) as u32);
+                let bank = ((b & 1) << 2) | ((g & 1) << 1) | (r & 1);
+                let index = (b >> 1) * 81 + (g >> 1) * 9 + (r >> 1);
+                let off = (bank * 729 + index) * 8;
+                let w0 = node[0] | node[1] << 16;
+                bytes[off..off + 4].copy_from_slice(&w0.to_le_bytes());
+                bytes[off + 4..off + 8].copy_from_slice(&node[2].to_le_bytes());
+            }
+        }
+    }
+    bytes
+}
+
+/// NUESTRO look horneado como transform RGB->RGB (para el cubo), replicando las
+/// ops de `cc_words` en espacio de display: matriz skin-warm + curva CC (contraste
+/// suave + mate) + croma CC (desaturación hacia luma). Entrada = RGB display 0..1
+/// de la base PROVIA; la base ya encode, por eso aquí NO se aplica el OETF.
+/// Config del grade propio por encima de la curva CC (todo en unidades 0..1).
+#[derive(Clone, Copy)]
+struct LookCfg {
+    skin_orange: f64, // empuje de piel hacia naranja
+    deep_teal: f64,   // sombras profundas -> teal
+    mid_red: f64,     // sombras medias -> rojizo
+    color_sat: f64,   // multiplicador de croma sobre CC_BASE_CHROMA (= Color de Fuji)
+}
+
+/// sRGB EOTF (display -> lineal), inverso de `srgb_oetf`.
+fn srgb_eotf(d: f64) -> f64 {
+    let d = d.clamp(0.0, 1.0);
+    if d <= 0.04045 {
+        d / 12.92
+    } else {
+        ((d + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
+    // 1) matriz skin-warm (unidad 1024; filas suman 1024 => grises intactos)
+    let m = SKIN_WARM_MATRIX;
+    let mut c: [f64; 3] = std::array::from_fn(|i| {
+        (m[i][0] as f64 * rgb[0] + m[i][1] as f64 * rgb[1] + m[i][2] as f64 * rgb[2]) / 1024.0
+    });
+    // 2) curva CC EN DOMINIO LINEAL (igual que los registros): linealizo la señal
+    //    de display de la base ANTES de la curva (la curva ya re-aplica el OETF).
+    //    Esto corrige el lavado por doble gamma y casa el contraste con CC.
+    let curve = classic_chrome_curve(); // [u16; POINTS], 0..16383
+    for ch in c.iter_mut() {
+        let lin = srgb_eotf(*ch);
+        let x = lin.clamp(0.0, 1.0) * (POINTS - 1) as f64;
+        let i0 = x.floor() as usize;
+        let i1 = (i0 + 1).min(POINTS - 1);
+        let f = x - i0 as f64;
+        let v = curve[i0] as f64 * (1.0 - f) + curve[i1] as f64 * f;
+        *ch = v / 16383.0;
+    }
+    // 3) croma CC: desaturar hacia luma por CC_BASE_CHROMA
+    let luma = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    for ch in c.iter_mut() {
+        *ch = (luma + (*ch - luma) * CC_BASE_CHROMA * k.color_sat).clamp(0.0, 1.0);
+    }
+    // 4) split-tone por luma + piel naranja (offsets pequeños, 0..1)
+    let y = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    let w_deep = (1.0 - y / 0.18).clamp(0.0, 1.0); // sombras profundas
+    let w_mid = (1.0 - (y - 0.30).abs() / 0.18).clamp(0.0, 1.0); // sombras medias
+    c[0] += -k.deep_teal * w_deep + k.mid_red * w_mid;
+    c[1] += 0.5 * k.deep_teal * w_deep;
+    c[2] += k.deep_teal * w_deep;
+    let skin = (c[0] - c[2]).max(0.0) * y.clamp(0.0, 1.0); // calidez*luma = pieles
+    c[0] += k.skin_orange * skin;
+    c[2] -= 0.5 * k.skin_orange * skin;
+    for ch in c.iter_mut() {
+        *ch = ch.clamp(0.0, 1.0);
+    }
+    c
+}
+
+/// Cubo propio (mismo layout 17^3 / 8 bancos / 12-bit que `teal_orange_lut_bytes`).
+fn our_cube_lut_bytes(k: &LookCfg) -> Vec<u8> {
+    let axis = 17usize;
+    let mut bytes = vec![0u8; 8 * 729 * 8];
+    for b in 0..axis {
+        for g in 0..axis {
+            for r in 0..axis {
+                let inp = [
+                    r as f64 / (axis - 1) as f64,
+                    g as f64 / (axis - 1) as f64,
+                    b as f64 / (axis - 1) as f64,
+                ];
+                let o = our_look(inp, k);
                 let node: [u32; 3] =
                     std::array::from_fn(|c| (o[c] * 4095.0).round().clamp(0.0, 4095.0) as u32);
                 let bank = ((b & 1) << 2) | ((g & 1) << 1) | (r & 1);

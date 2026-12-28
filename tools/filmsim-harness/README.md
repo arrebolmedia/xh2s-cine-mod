@@ -113,6 +113,53 @@ La orientación (`flip` de libraw/dcraw) se aplica al **RGB revelado**, no al
 mosaico (rotar el mosaico rompería el CFA). `flip=5` (retrato vertical) se
 verificó visualmente (sale derecho); `flip=0/3/6` por simetría.
 
+### Estudio Classic Chrome (`--cc`)
+
+```bash
+cargo run --release -- --raf /ruta/retrato.raf --cc
+```
+Con `--cc` el harness revela, sobre el RAF, un juego de variantes de **Classic
+Chrome** en vez de los 3 sims por defecto: `out/cc_base.png`, la escalera de
+saturación `out/cc_sat090/100/110/120.png` (croma base × 0.9/1.0/1.1/1.2) y
+`out/cc_skinwarm.png` (tweak de calidez de piel). `cc_sat100` == `cc_base`.
+
+> **RIGOR — de dónde salen los parámetros.** Los coeficientes EXACTOS de Classic
+> Chrome del firmware (matriz/croma/curvas/bandas de luma y su LUT 3D del banco
+> `@0x1d1dd88`) **no** están disponibles en este entorno: el emulador NO los trae
+> como datos estáticos (sólo modela la ruta de color genérica y valida CC
+> leyendo los registros que programa un run con firmware real), no hay fixtures
+> `rifp-*.json` capturados en el repo, y no hay imagen de firmware para bootear y
+> capturar con `XT5_RIFP_CAPTURE`. Por eso `cc_words()` (en `src/main.rs`) es una
+> **APROXIMACIÓN por registros (INFERIDA)** del *look* de Classic Chrome, no sus
+> valores reales: croma apagada (`CC_BASE_CHROMA=0.82`), curva tonal mate (negros
+> levantados + altas luces retenidas, **con el OETF sRGB incluido** porque una
+> curva activa reemplaza la codificación declarada), bandas de luma de PROVIA
+> como sustituto, y matriz de color identidad (no se inventa el *hue* exacto de
+> CC). Captura los rasgos visibles y defendibles de CC (apagado + mate), no su
+> firma de tono/hue exacta. El tweak de piel (`SKIN_WARM_MATRIX`) es una matriz
+> de color que **preserva grises** (cada fila suma 0x400) y calienta/satura más
+> los tonos cálidos (piel) que los fríos; no es selectivo por tono real.
+
+### Sim propia por LUT 3D (`--ourcube`)
+
+```bash
+cargo run --release -- --raf /ruta/retrato.raf --ourcube
+```
+Autorea NUESTRA sim como **cubo 3D** (formato Fuji 8-bancos × 729 × 12-bit, `0xb640`)
+y la revela sobre el RAF, junto a `base` (PROVIA) y `cc_skinwarm` (referencia por
+registros). Cada variante vuelca su cubo en `out/our_cube_<tag>.bin`. El look se
+define en `our_look()` (`src/main.rs`): matriz skin-warm + curva CC **en dominio
+lineal** (mismo contraste que CC; linealizar antes de la curva evita el lavado por
+doble gamma) + croma (`color_sat` = Color de Fuji) + split-tone (sombras profundas
+teal, medias rojizas) + piel naranja. Editar `cfgs[]` para las variantes.
+
+> **Nota (banco de cubos) — corrección verificada.** El banco de cubos 3D SÍ está
+> en el flash (VA `0x1f3eaa8`, count=4), **no** en `0x1d1dd88` (eso es el modelo
+> X-T5). Y el cubo **no se elige por sim** (los 4 son las variantes Color-Chrome
+> compartidas); el look por-sim lo da matriz+curvas+croma. Ver `docs/RE_FILMSIM.md`.
+> Por eso `--ourcube` es una herramienta de DISEÑO del look; la inyección real
+> (SD→RAM por el chokepoint `0x169b750`, DAT intacto) y el gating por-sim van aparte.
+
 ### Formato del buffer `.rafmosaic`
 
 Lo define `decode_raf.py` (cabecera de 52 bytes little-endian: magic `RAFM`,
