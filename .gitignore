@@ -16,3 +16,6 @@ __pycache__/
 target/
 **/target/
 tools/filmsim-harness/out/
+
+# False color preview outputs
+tools/falsecolor-preview/out/

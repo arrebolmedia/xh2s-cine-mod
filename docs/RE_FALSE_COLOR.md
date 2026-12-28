@@ -38,16 +38,52 @@ Apilar planos full-screen **no acumula** bandas de luma — el de encima tapa al
 La fórmula exacta `uwModeZebraLevel → min_y10/max_y10` y la selección de los 2 colores de
 reemplazo **no** se localizaron (fluyen por el gestor de propiedades por-ID; 0 xrefs directos).
 
-## Vía OSD-SW (full-band) — VIABLE, única ruta al espectro continuo
-- Plano OSD del LCDC premultiplicado (bank1), compositor verificado (cfg/timing/capas/commit,
-  snapshot/flush shadow↔HW, banco por ctx[0], primitivas MMIO).
-- Plan: por frame, leer plano Y del live-view → LUT luma→color (256 entradas) → escribir BGRA/ABGR
-  por bloque en el plano OSD. Presupuesto de CPU a medir (≈ waveform).
-- **Aviso de rigor:** las 3 "anclas de handlers OSD" previas (0x148f5e4, 0x148f698, 0x1465148)
-  resultaron ser **thunks de tabla de nombres de depuración**, NO código de dibujo. La ruta real
-  es el grupo de registros del plano OSD (+0x50.., +0x1d8/+0x1e0) del compositor LCDC.
+## Vía OSD-SW (full-band) — camino de escritura RE-resuelto (decisión: IRE completo)
 
-## Recomendación
-- **MVP sólido:** highlight-alert de 1 banda vía HW-zebra (clipping en rojo) — barato, validable en emulador.
-- **False color completo (IRE):** vía OSD-SW — es la única que da el gradiente real; más CPU.
-- Validación: emulador renderiza el display (`fujimod-emulator open … --frame-dir`), revisar PNG del banco.
+### Formato del plano OSD (VERIFICADO)
+- **ABGR8888 PREMULTIPLICADO** (no BGRA-straight). El X-H2S sobreescribe el default del emulador:
+  `catalog/bodies/xh2s/body.json:16` → `"converted_osd":"abgr8888_premultiplied"`; enum en
+  `framebuffer-xp5/src/lib.rs:9-21`, mapeo a (PixelOrder::Abgr, Alpha::Premultiplied) en :15-20.
+- Blending premult: `framebuffer/src/raster.rs:325-335` (`out.rgb = src.rgb + dst*(255-a)/255`).
+  **Alpha 255 = overlay opaco que reemplaza el pixel del live-view** → false color sólido.
+
+### Mapa de registros del plano OSD (VERIFICADO) — `framebuffer-xp5/src/lib.rs:297-346`
+- Compositor bank1 = 0xff9a0000; dos planos OSD, enables en **+0x08** bit20 (OSD0) / bit16 (OSD1).
+- Base de grupo: **bank1 OSD0 = +0x58**, OSD1 = +0x1e4 (bank0: +0x50 / +0x1e0). Dentro del grupo (base `a`):
+  - `a+0x00` address_high (bits0..2, DMA 35-bit) · `a+0x04` address_low (buffer primario)
+  - `a+0x10` ctrl (bits16..17 formato/flip) · `a+0x14` stride (20 bits)
+  - `a+0x18` dims fuente · `a+0x1c` origen work · `a+0x20` dims work · `a+0x24` ratio Q12
+- Geometría LCD trasero 900×600 (`emulator-xp5-display/src/display.rs:764`) → **stride 3600 B, buffer ~2.06 MiB**.
+- En el emulador el OSD del X-H2S va por el transporte **converter X6OSD** (header 32B, magic `X6OSD\0\x01\0`,
+  `emulator_codec.rs`), no framebuffer lineal, porque `xh2s-730/run.json` no fija `raw_format`.
+
+### Camino en firmware (VERIFICADO por disasm, stream_00 base 0x1421000)
+- Helpers MMIO: **store 0x5de10** (x0=addr, w1=val), **load 0x5de38**. Imagen-espejo `0x29b9320 + bank*0x10f0` (getter 0x1751c6c).
+- **SNAPSHOT** (HW→shadow) ~0x1750560: lee OSD 0x50-0x84 (0x1750590) y 0x1d8-0x1ec (0x1750690) a shadow `x21+0x8e8`.
+- **FLUSH** (shadow→HW) bank1: OSD0 en 0x1757d20, OSD1 (+0x1e4) en 0x1757e00; selector de banco en w28 (0x1757d0c).
+- **COMMIT picture** 0x1757f00 (bank0 = 0x1759300) vuelca 0x380..0x5e4. Confirma literalmente la nota RE `+0x50.., +0x1d8/+0x1e0`.
+
+### Hook por frame
+- El commit 0x1757f00 **no tiene xrefs `bl`** (escaneo full): se invoca como **callback nativo category2, 1×/frame**
+  en sync/back-porch (`display.rs:410-421`). Ese es el punto de sincronía.
+- **Fuente del luma:** picture-plane packed 4:2:2 (Y en bytes pares) o NV12 (`framebuffer-xp5/src/lib.rs:76-112`).
+- **Pendiente honesto:** falta fijar a un único VA el *productor* que llena el buffer OSD (en HW lo alimenta el
+  convertidor method-4, `emulator-devices/src/lz_osd.rs`). Candidato: ruta de commit ~0x1757c00-0x1757f00 o el relleno previo.
+
+### Presupuesto
+- 900×600 = 540k px; pasada LUT luma→ABGR = 540k lecturas Y + 540k escrituras (4B) ≈ 2.16 MB/frame.
+- Full-res ≈ 25 ms; a 30 fps (33.3 ms) es ajustado → **submuestreo 2×2/4×4** (×4/×16 menos) o media resolución.
+
+## Paleta IRE + preview (HECHO) — `tools/falsecolor-preview/`
+- 13 bandas duras estilo monitor de cine (ref. ARRI), espectro continuo 0→100%+; LUT de 1024 entradas (luma 10-bit),
+  variantes dura y suave, full-range y legal-range (CV64..940). Fuente: `ire_lut.py`; export `ire_lut.json`.
+- Bordes/colores: morado 0-2.5 / violeta 2.5-8 / azul 8-20 / cian 20-38 / verde(18%) 38-42 / gris 42-52 /
+  rosa(piel) 52-56 / gris 56-70 / rosa-claro 70-73 / gris-claro 73-90 / amarillo 90-95 / naranja 95-99 / rojo 99-100%+.
+- Tuneo: editar la lista `BANDS` en `ire_lut.py` y `python3 -I falsecolor_preview.py` (regenera JSON + PNG).
+
+## Recomendación / estado
+- **Decisión del usuario: False color IRE completo** (vía OSD-SW) — RE del camino de escritura resuelto; paleta+preview hechos.
+- **Siguiente:** harness Rust (estilo `tools/filmsim-harness/`) que compone la foto (picture-plane) con un `Plane` OSD
+  ABGR+Premultiplied vía la LUT usando `framebuffer::raster::composite_snapshot` → PNG antes/después, **sin bootear firmware**.
+  Luego on-camera: hook en la cadena de commit (fijar el VA del productor OSD) + **toggle de menú** `False Color: On/Off`.
+- Validación: emulador renderiza bank1 (`fujimod-emulator open … --frame-dir`), revisar PNG del banco.
