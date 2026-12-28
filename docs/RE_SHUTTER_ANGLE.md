@@ -124,3 +124,25 @@ Dos displays comparten la codificación (shutter×100; >0 = denominador; <0 = se
   - Incógnita a cerrar: si el HUD de shutter del **LCD trasero** en Movie-M usa el mismo formateador `0x54e88`
     → entonces el hook **sí** se vería en bank1. Test: Movie-M + parche + mirar bank1 + `--watch-pcs 0x504be88`.
 - Cámara JSON: `engine:"unicorn"` obligatorio (Hypervisor solo macOS).
+
+### Demostración visual en bank1 (LCD principal) — VERIFICADO
+Hook demostrado funcional **y visualmente** en el LCD principal. ANTES (stock): `S.S. 60`; DESPUÉS (trampolín):
+`S.S. 180` (1/60 @ 30p = round(36·30000/6000) = 180°). Variante 25p: `S.S. 150`. Mismo estado en las tres; la
+única diferencia es el parche (md5 distinto).
+- **Estado alcanzado:** foto-**M** (dial de modo = Manual), no Movie-M. Pero el readout de velocidad del LCD
+  principal en foto-M lo dibuja **el mismo formateador** del mod → la demo sobre el panel visible es válida.
+- **Corrección verificada:** en foto-M la cadena que dibuja el readout del LCD principal es renderer `0x504f6c8`
+  → formateador `0x504be88` (= file+0x54e88) → rama rápida `0x504c138`. El builder `0x50330e0` (file+0x3c0e0)
+  **NO** dispara en este estado → `0x54e88` no es exclusivo del DOTLCD. En Movie-M real podría usarse `0x50330e0`
+  (builder de video) — sin confirmar (falta Q-menú fiable).
+- **Control real del emulador (no poke):** el modo de exposición es un **PositionDial "mode"** (ADC canal 3,
+  `ladder_controls.rs`): posiciones P/S/A/M/C1..C7/F(=MOVIE)/FILTER. Sintaxis: `{"set":{"control":"mode",
+  "position":"M"}}`. Los `debug_keys` MMOD_*/S-* **NO** son inyectables por `press` (`keys.rs` no los conoce).
+  `press`/`hold`/`release` usan nombres físicos (MENU/OK/Q/REAR±/FRONT±/…). Variantes de `--actions`: press, hold,
+  release, set, gpio, poke, power_input, adc, hdmi, usb, picture, picture_ev, picture_focus…
+- **Trampolín (in-place, 48 B, sin reempaquetar DAT):** hook en `0x504c138`; calcula `angle=round(36·fps_x1000/
+  w20)` (w20=denom×100), escribe con el `itoa` del lazy-app `0x50250b8` (file+0x2e0b8) en el buffer `x19`, y salta
+  a la cola del formateador. fps hardcodeado en la demo (30000/25000); en producción leer de la tabla OS 0x1cb6b00.
+- **Pendiente de cierre:** (a) Movie-M real por Q-menú (`press Q` abre con la celda de exposición de video
+  seleccionada; falta la acción fiable para cambiar su valor) y confirmar qué builder dibuja ahí; (b) el glifo "°"
+  (el readout muestra "180" sin símbolo; el `itoa` solo escribe dígitos).

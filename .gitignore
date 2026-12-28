@@ -11,3 +11,8 @@ openfugaku-tools/
 __pycache__/
 *.png
 /tmp/
+
+# Rust build artifacts
+target/
+**/target/
+tools/filmsim-harness/out/

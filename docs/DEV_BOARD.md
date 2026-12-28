@@ -21,7 +21,11 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - Vía **OSD-SW**: única ruta para el espectro IRE completo (LUT luma→color por pixel en el plano OSD).
 - Banco objetivo del monitor trasero (LCD 900×600): **bank1 = 0xff9a0000**.
 
-## 3. Shutter angle — hooks principales RESUELTOS (ver RE_SHUTTER_ANGLE)
+## 3. Shutter angle — RESUELTO + DEMOSTRADO EN EMULADOR (ver RE_SHUTTER_ANGLE)
+- **Demo visual VERIFICADA** en el LCD principal (foto-M): readout `S.S. 60` → `S.S. 180` con el trampolín
+  (1/60@30p=180°); 25p → 150. Mismo estado, solo cambia el parche. Control real del emulador
+  (`set control=mode position=M`), trampolín de 48 B in-place en `0x504c138`. Pendiente: Movie-M real por Q-menú
+  y el glifo "°".
 - **Hook fps→SS: resuelto.** Enganche en 0x1654a10 (proveedor del target de SS); guardas MANUAL+FLICKERLESS off.
 - **Dispatch de ajustes: resuelto** (reusable para toda función de ajustes): jump tables por (id-1),
   GET 0x14535ec / SET 0x14535c4.
@@ -62,7 +66,7 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - **Streams:** enumerados y decodificados todos (ver [`RE_STREAMS.md`](RE_STREAMS.md)) — 4 method4 + kernel + recursos.
 
 ## Pendientes activos
-- **Consumidor del readout de shutter** (Superficie 2): escanear lazy-app (stream_02) y kernel — EN CURSO.
+- **Movie-M real en el emulador** por Q-menú (para confirmar el builder del readout en video) + glifo "°".
 - **Confirmar Fix1 en cámara** (su efecto AF es estáticamente incierto).
 - **Reescribir** verify_fix1.py/find_fix1.py contra 7.30 (están con offsets 7.31, stale).
 - **Tarjeta SD-boot:** hornear imagen 7.30 parcheada y boot-validarla (hasta ahora solo el 7.30 stock).

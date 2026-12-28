@@ -17,7 +17,7 @@ Ver [`docs/DEV_BOARD.md`](docs/DEV_BOARD.md). Resumen:
 |---|---|---|
 | Mod limpio (Fix1 gate + Fix2 timing) | parches de bytes | **parches verificados**, falta armar tarjeta SD-boot |
 | False color | overlay monitor | diseño listo; HW-zebra = 1 banda / full-band = OSD-SW |
-| Shutter angle | ajustes/comportamiento | **RE completo** (3 hooks + fórmula verificada); listo para implementar |
+| Shutter angle | ajustes/comportamiento | **RE completo + DEMOSTRADO en emulador** (readout 60→180° en el LCD principal) |
 | 4K open-gate | modo de grabación | **probable factible** (gate-SW, ~30p) |
 | 120fps sin recorte | modo de grabación | **probable tope-HW** (ancho de banda de lectura) |
 | Halation (foto) | imagen revelada | factible; reusa cadena Clarity; RE de hook en curso |
