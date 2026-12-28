@@ -232,11 +232,17 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // mid_orange fijo (medias ya aprobadas), negros limpios, Color +4 de referencia.
         let base_mid = 0.045f64;
         let skin3 = 0.3f64; // piel fijada: pull .3 (ganador)
-        // LUT completo (matriz skin-warm + curva CC + medias naranja + negros limpios +
-        // piel .3) a las sats de prueba: Color de Fuji +2 (1.24) y +4 (1.48).
+        let sat = 1.24f64; // Color +2 base
+        // Grade de EJEMPLO por zona (para ver que cada banda responde). Negro y sombras
+        // profundas quedan NEUTRAS/limpias; split-tone filmico en el resto.
+        let mut demo = [NEUTRAL; 6];
+        demo[2].tint = [0.03, 0.006, -0.03]; // sombras: calidas
+        demo[3].gain = 1.03; // luces: un toque de contraste
+        demo[4].tint = [-0.02, 0.0, 0.03]; // luces altas: frias
+        demo[5] = Zone { lift: -0.02, gain: 0.92, tint: [0.0, 0.0, 0.0] }; // especulares domadas
         let cfgs = [
-            ("full_sat2", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: 1.24 }),
-            ("full_sat4", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: 1.48 }),
+            ("zonas_neutras", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, zones: [NEUTRAL; 6] }),
+            ("zonas_demo", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, zones: demo }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
@@ -693,11 +699,27 @@ fn teal_orange_lut_bytes() -> Vec<u8> {
 /// suave + mate) + croma CC (desaturación hacia luma). Entrada = RGB display 0..1
 /// de la base PROVIA; la base ya encode, por eso aquí NO se aplica el OETF.
 /// Config del grade propio por encima de la curva CC (todo en unidades 0..1).
+/// Grade de una zona tonal (banda de luma). lift mueve la luma (+ sube, - baja),
+/// gain la multiplica (contraste; 1.0 = neutro), tint es un cast RGB (0 = sin color).
+#[derive(Clone, Copy)]
+struct Zone {
+    lift: f64,
+    gain: f64,
+    tint: [f64; 3],
+}
+const NEUTRAL: Zone = Zone { lift: 0.0, gain: 1.0, tint: [0.0, 0.0, 0.0] };
+/// Centros de las 6 bandas en luma (display 0..1): negro, sombras profundas, sombras,
+/// luces, luces altas, especulares.
+const ZONE_CENTERS: [f64; 6] = [0.0, 0.12, 0.28, 0.55, 0.80, 0.97];
+/// Ancho de solape de las bandas (sigma gaussiana). Mas ancho = transiciones mas suaves.
+const ZONE_SIGMA: f64 = 0.14;
+
 #[derive(Clone, Copy)]
 struct LookCfg {
     skin_orange: f64, // empuje de piel hacia naranja
     mid_orange: f64,  // sombras medias -> naranja (negros profundos limpios, sin tinte)
     color_sat: f64,   // multiplicador de croma sobre CC_BASE_CHROMA (= Color de Fuji)
+    zones: [Zone; 6], // grade por zona (negro..especulares); [NEUTRAL;6] = sin cambio
 }
 
 /// sRGB EOTF (display -> lineal), inverso de `srgb_oetf`.
@@ -801,6 +823,31 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
         for i in 0..3 {
             c[i] = c[i] * (1.0 - amt) + oriented[i] * amt;
         }
+    }
+    // 5) GRADE POR ZONA: 6 bandas de luma con pesos gaussianos NORMALIZADOS (particion de
+    //    unidad, C-infinito => sin costuras ni bandeo). Cada zona aporta lift (luma), gain
+    //    (contraste) y tint (cast RGB), ponderados por su peso. zones = [NEUTRAL;6] => identidad.
+    let yz = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    let mut w = [0.0f64; 6];
+    let mut wsum = 0.0;
+    for i in 0..6 {
+        let d = (yz - ZONE_CENTERS[i]) / ZONE_SIGMA;
+        w[i] = (-0.5 * d * d).exp();
+        wsum += w[i];
+    }
+    let (mut lift, mut gain, mut tint) = (0.0, 0.0, [0.0f64; 3]);
+    for i in 0..6 {
+        let wi = w[i] / wsum; // normalizado => sum(wi)=1
+        lift += wi * k.zones[i].lift;
+        gain += wi * k.zones[i].gain;
+        for j in 0..3 {
+            tint[j] += wi * k.zones[i].tint[j];
+        }
+    }
+    let ynew = yz * gain + lift; // luma reescalada/desplazada por zona
+    let dl = ynew - yz; // delta de luma: mismo a los 3 canales => conserva color
+    for j in 0..3 {
+        c[j] += dl + tint[j];
     }
     for ch in c.iter_mut() {
         *ch = ch.clamp(0.0, 1.0);
