@@ -232,12 +232,14 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // mid_orange fijo (medias ya aprobadas), negros limpios, Color +4 de referencia.
         let base_mid = 0.045f64;
         let sat4 = 1.48f64;
+        // skin_orange = fuerza de mezcla hacia el hue naranja (0 = nada, ~1.7 = giro pleno en
+        // la piel). La saturacion NO cambia (giro de hue con S,V fijos).
         let cfgs = [
-            ("skin06", LookCfg { skin_orange: 0.06, mid_orange: base_mid, color_sat: sat4 }),
-            ("skin10", LookCfg { skin_orange: 0.10, mid_orange: base_mid, color_sat: sat4 }),
-            ("skin14", LookCfg { skin_orange: 0.14, mid_orange: base_mid, color_sat: sat4 }),
-            ("skin18", LookCfg { skin_orange: 0.18, mid_orange: base_mid, color_sat: sat4 }),
-            ("skin22", LookCfg { skin_orange: 0.22, mid_orange: base_mid, color_sat: sat4 }),
+            ("o05", LookCfg { skin_orange: 0.5, mid_orange: base_mid, color_sat: sat4 }),
+            ("o10", LookCfg { skin_orange: 1.0, mid_orange: base_mid, color_sat: sat4 }),
+            ("o15", LookCfg { skin_orange: 1.5, mid_orange: base_mid, color_sat: sat4 }),
+            ("o20", LookCfg { skin_orange: 2.0, mid_orange: base_mid, color_sat: sat4 }),
+            ("o25", LookCfg { skin_orange: 2.5, mid_orange: base_mid, color_sat: sat4 }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
@@ -711,6 +713,47 @@ fn srgb_eotf(d: f64) -> f64 {
     }
 }
 
+/// RGB (0..1) -> HSV (H en grados 0..360, S 0..1, V 0..1).
+fn rgb_to_hsv(c: [f64; 3]) -> (f64, f64, f64) {
+    let (r, g, b) = (c[0], c[1], c[2]);
+    let mx = r.max(g).max(b);
+    let mn = r.min(g).min(b);
+    let d = mx - mn;
+    let h = if d == 0.0 {
+        0.0
+    } else if mx == r {
+        60.0 * (((g - b) / d).rem_euclid(6.0))
+    } else if mx == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    let s = if mx == 0.0 { 0.0 } else { d / mx };
+    (h.rem_euclid(360.0), s, mx)
+}
+
+/// HSV -> RGB (0..1).
+fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [f64; 3] {
+    let c = v * s;
+    let hp = h.rem_euclid(360.0) / 60.0;
+    let x = c * (1.0 - ((hp.rem_euclid(2.0)) - 1.0).abs());
+    let (r1, g1, b1) = if hp < 1.0 {
+        (c, x, 0.0)
+    } else if hp < 2.0 {
+        (x, c, 0.0)
+    } else if hp < 3.0 {
+        (0.0, c, x)
+    } else if hp < 4.0 {
+        (0.0, x, c)
+    } else if hp < 5.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    let m = v - c;
+    [r1 + m, g1 + m, b1 + m]
+}
+
 fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
     // 1) matriz skin-warm (unidad 1024; filas suman 1024 => grises intactos)
     let m = SKIN_WARM_MATRIX;
@@ -751,10 +794,17 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
     let chroma_w =
         (chroma / 0.10).clamp(0.0, 1.0) * (1.0 - ((chroma - 0.40) / 0.30).clamp(0.0, 1.0));
     let skin = dom * chroma_w;
-    // rosa -> naranja = BAJAR AZUL (move principal), verde casi quieto (subirlo da amarillo),
-    // pelin de rojo para no perder luma. Mantiene R>G>B = naranja, no amarillo ni rojo.
-    c[2] -= k.skin_orange * skin; // azul abajo = menos rosa/magenta
-    c[0] += 0.15 * k.skin_orange * skin; // rojo un pelin = recupera luma/calor
+    // rosa -> naranja por ROTACION DE HUE a ~28 grados, manteniendo S y V intactos (NO sube
+    // saturacion: solo cambia el tono). Mezclamos original con la version rotada por el mask.
+    let amt = (k.skin_orange * skin).clamp(0.0, 1.0);
+    if amt > 0.0 {
+        let (h, s, v) = rgb_to_hsv(c);
+        let hh = if h > 300.0 { h - 360.0 } else { h }; // envolver rosa (~350) a negativo
+        let oriented = hsv_to_rgb(hh + (28.0 - hh), s, v); // destino naranja, misma S y V
+        for i in 0..3 {
+            c[i] = c[i] * (1.0 - amt) + oriented[i] * amt;
+        }
+    }
     for ch in c.iter_mut() {
         *ch = ch.clamp(0.0, 1.0);
     }
