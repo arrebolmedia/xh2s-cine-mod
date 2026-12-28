@@ -233,41 +233,15 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         let base_mid = 0.045f64;
         let skin3 = 0.3f64; // piel fijada: pull .3 (ganador)
         let sat = 1.24f64; // Color +2 base (placeholder; sat fiel = registro nativo, pendiente RE)
-        // --- Grade estilo "Mad Max: Fury Road" (teal-orange terroso) con las 6 bandas:
-        //     negro LIMPIO, sombras teal, luces/altas calidas (polvo), especulares domadas.
-        //     mid_orange = 0 (las zonas hacen el color); piel bronce por skin_orange.
-        // DATA-DRIVEN: tints = (cast medido del frame Fury Road - cast de nuestro neutra) por
-        // banda, escalado por k. G NEGATIVO (ambar = R+,G-,B-). Altas comprimidas (gain<1) para
-        // el plano/neblina (ref: pct99=0.663). Negros levantados por neblina calida.
-        // delta medido: negro(0.044,-0.011,-0.058) sprof(0.053,-0.014,-0.066)
-        //   sombras(0.073,-0.020,-0.086) luces(0.145,-0.043,-0.161)
-        //   l.altas(0.199,-0.061,-0.209) especul(0.212,-0.066,-0.213)
-        // Firma MEDIDA de 2 frames (3.webp + desaturada). Negro NEUTRO (cast medido ~0).
-        // Sombras/medios calidos (R+,G-,B-). Altas calidas MODERADAS (ref1 calida, ref2 malva
-        // => punto medio). Compresion suave (gain<1) por el rolloff filmico. El teal de metal
-        // NO va aqui: lo pone el paso 6 (cool_teal), selectivo a pixeles frios.
-        let fury = {
-            let mut z = [NEUTRAL; 6];
-            z[0] = Zone { lift: 0.0, gain: 1.0, tint: [0.004, -0.002, -0.006] }; // negro: NEUTRO (medido)
-            z[1] = Zone { lift: 0.006, gain: 1.0, tint: [0.045, -0.012, -0.058] }; // s.profundas: calido leve
-            z[2] = Zone { lift: 0.0, gain: 1.0, tint: [0.098, -0.028, -0.110] }; // sombras: ambar
-            z[3] = Zone { lift: 0.0, gain: 1.0, tint: [0.150, -0.048, -0.140] }; // luces: ambar (pico)
-            z[4] = Zone { lift: 0.0, gain: 1.0, tint: [0.012, -0.004, -0.008] }; // l.altas: EN PAZ (manda escena)
-            z[5] = Zone { lift: 0.0, gain: 1.0, tint: [0.005, -0.002, -0.004] }; // especul: EN PAZ (manda escena)
-            z
-        };
-        let fury_max = {
-            let mut z = fury;
-            // mas ambar SOLO en sombras/medios; altas intactas
-            for i in 0..4 {
-                z[i].tint = [z[i].tint[0] * 1.25, z[i].tint[1] * 1.25, z[i].tint[2] * 1.25];
-            }
-            z
-        };
+        // --- ENTREGABLE: base Classic-Chrome-ish (curva CC + croma) + COLOR CHROME effect (strong)
+        //     = cast de gradiente completo (curva continua medida de 2 frames Fury Road) + teal
+        //     selectivo en frio. Variantes con la SATURACION Fuji (Color) en +2 y +4 como
+        //     referencia de visualizacion (no se hornea; es el menu Color). color_chrome=1.0 strong.
+        //     Las zonas quedan en NEUTRAL: el color lo da la curva de cast, no 6 bandas.
         let cfgs = [
-            ("neutra", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, cool_teal: 0.0, zones: [NEUTRAL; 6] }),
-            ("fury", LookCfg { skin_orange: 0.35, mid_orange: 0.0, color_sat: 1.2, cool_teal: 0.10, zones: fury }),
-            ("fury_max", LookCfg { skin_orange: 0.45, mid_orange: 0.0, color_sat: 1.35, cool_teal: 0.18, zones: fury_max }),
+            ("neutra", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, color_chrome: 0.0, cool_teal: 0.0, zones: [NEUTRAL; 6] }),
+            ("cc_sat2_cchrome", LookCfg { skin_orange: 0.35, mid_orange: 0.0, color_sat: 1.24, color_chrome: 1.0, cool_teal: 0.10, zones: [NEUTRAL; 6] }),
+            ("cc_sat4_cchrome", LookCfg { skin_orange: 0.45, mid_orange: 0.0, color_sat: 1.48, color_chrome: 1.0, cool_teal: 0.14, zones: [NEUTRAL; 6] }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
@@ -744,6 +718,7 @@ struct LookCfg {
     skin_orange: f64, // empuje de piel hacia naranja
     mid_orange: f64,  // sombras medias -> naranja (negros profundos limpios, sin tinte)
     color_sat: f64,   // multiplicador de croma sobre CC_BASE_CHROMA (= Color de Fuji)
+    color_chrome: f64, // intensidad del cast de gradiente completo (Color Chrome effect); 0=off, 1=strong
     cool_teal: f64,   // teal SELECTIVO en pixeles frios (B>R): metal/fierros, no la sombra calida
     zones: [Zone; 6], // grade por zona (negro..especulares); [NEUTRAL;6] = sin cambio
 }
@@ -797,6 +772,27 @@ fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [f64; 3] {
     };
     let m = v - c;
     [r1 + m, g1 + m, b1 + m]
+}
+
+// CAST de GRADIENTE COMPLETO: curva continua (33 nodos, luma 0..1) del cast de color
+// (R-Y,G-Y,B-Y) MEDIDO como promedio de 2 frames Fury Road. Reemplaza la aproximacion de
+// 6 bandas por una ley continua -> sin costuras, fiel al gradiente real. Nodo 0 neutralizado
+// (negro real medido ~neutro). Se interpola linealmente y se escala por color_chrome.
+const CAST_N: usize = 33;
+const CAST_DR: [f64; CAST_N] = [0.0007, 0.0110, 0.0172, 0.0255, 0.0354, 0.0462, 0.0572, 0.0681, 0.0790, 0.0897, 0.1002, 0.1104, 0.1197, 0.1273, 0.1324, 0.1351, 0.1354, 0.1331, 0.1277, 0.1203, 0.1127, 0.1055, 0.0988, 0.0929, 0.0879, 0.0836, 0.0794, 0.0751, 0.0713, 0.0684, 0.0662, 0.0646, 0.0635];
+const CAST_DG: [f64; CAST_N] = [0.0, -0.0017, -0.0036, -0.0061, -0.0091, -0.0124, -0.0158, -0.0192, -0.0225, -0.0259, -0.0293, -0.0325, -0.0356, -0.0382, -0.0400, -0.0411, -0.0416, -0.0415, -0.0408, -0.0396, -0.0383, -0.0371, -0.0358, -0.0347, -0.0337, -0.0328, -0.0317, -0.0307, -0.0297, -0.0290, -0.0285, -0.0281, -0.0279];
+const CAST_DB: [f64; CAST_N] = [-0.0015, -0.0201, -0.0268, -0.0355, -0.0460, -0.0573, -0.0687, -0.0799, -0.0911, -0.1019, -0.1122, -0.1219, -0.1306, -0.1373, -0.1412, -0.1424, -0.1408, -0.1353, -0.1251, -0.1117, -0.0983, -0.0859, -0.0746, -0.0650, -0.0571, -0.0506, -0.0447, -0.0392, -0.0341, -0.0300, -0.0268, -0.0245, -0.0230];
+
+fn cast_at(y: f64) -> [f64; 3] {
+    let t = y.clamp(0.0, 1.0) * (CAST_N - 1) as f64;
+    let i0 = t.floor() as usize;
+    let i1 = (i0 + 1).min(CAST_N - 1);
+    let f = t - i0 as f64;
+    [
+        CAST_DR[i0] + (CAST_DR[i1] - CAST_DR[i0]) * f,
+        CAST_DG[i0] + (CAST_DG[i1] - CAST_DG[i0]) * f,
+        CAST_DB[i0] + (CAST_DB[i1] - CAST_DB[i0]) * f,
+    ]
 }
 
 fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
@@ -878,6 +874,17 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
     let gf = gf * gf * (3.0 - 2.0 * gf);
     for j in 0..3 {
         c[j] += dl + tint[j] * gf;
+    }
+    // 5b) CAST DE GRADIENTE COMPLETO (Color Chrome effect): curva continua medida, con gate
+    //     de luma que protege el negro real. Escala por color_chrome (1=strong).
+    if k.color_chrome != 0.0 {
+        let yy = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]).clamp(0.0, 1.0);
+        let d = cast_at(yy);
+        let g = ((yy - 0.03) / 0.09).clamp(0.0, 1.0);
+        let g = g * g * (3.0 - 2.0 * g);
+        for j in 0..3 {
+            c[j] += k.color_chrome * d[j] * g;
+        }
     }
     // 6) TEAL SELECTIVO en objetos frios (B>R): metal/fierros/tela fria -> complementario.
     //    Gate SUAVE por "cuanto B supera a R" (sin umbral => sin bandeo). NO toca lo calido
