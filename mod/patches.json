@@ -168,7 +168,9 @@
       ],
       "caveat": "NO es hw_cap: el doc afirma explicitamente 'Sin tope de HW'. Lo verificado es el gate de pipeline y que el operador es barato; la via de inyeccion es inferida.",
       "blocker": "Via de inyeccion solo INFERIDA (verificar en banco): extender build de params movie 0x318a3c8 (PPFP/IIFP) para leer el ajuste y emitir registros selective_colour/extra_colour como el still, o bakearlo en el 3D LUT de movie. FHD (modos YC) sin develop RIFP de color -> cambio mayor. Sin offsets de parche.",
-      "decision": "DEV TARGET (Tony): desarrollar Color Chrome para VIDEO. Es gate de software (op de punto selective_colour), no tope-HW."
+      "decision": "DEV TARGET (Tony): desarrollar Color Chrome para VIDEO. Es gate de software (op de punto selective_colour), no tope-HW.",
+      "spec": "mod/color_chrome_video_regs.json (42 words normal+strong, base 0xffd08100)",
+      "design_doc": "docs/COLOR_CHROME_VIDEO.md"
     },
     {
       "id": "grano_selectivo_foto",

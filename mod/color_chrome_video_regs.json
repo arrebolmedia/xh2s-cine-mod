@@ -1,0 +1,535 @@
+{
+  "feature": "color_chrome_video",
+  "what": "Bloque selective_colour (SELECTIVE_FILM1) = payload de Color Chrome. Es la op que la ruta de VIDEO debe emitir para que Color Chrome quede en video.",
+  "source": "openfugaku crates/emulator-xp5-imaging (SELECTIVE_FILM1); trazado y validado como op de color en el harness.",
+  "region": {
+    "develop_params_base": "0xffd02000",
+    "selective_enable_offset": "0x6100",
+    "selective_enable_va": "0xffd08100",
+    "word_count": 42,
+    "word_bytes": 4,
+    "luma_only": true
+  },
+  "normal": [
+    {
+      "i": 0,
+      "offset": "0x6100",
+      "va": "0xffd08100",
+      "word": "0x00000001"
+    },
+    {
+      "i": 1,
+      "offset": "0x6104",
+      "va": "0xffd08104",
+      "word": "0x00000001"
+    },
+    {
+      "i": 2,
+      "offset": "0x6108",
+      "va": "0xffd08108",
+      "word": "0x1f501e91"
+    },
+    {
+      "i": 3,
+      "offset": "0x610c",
+      "va": "0xffd0810c",
+      "word": "0x1f170000"
+    },
+    {
+      "i": 4,
+      "offset": "0x6110",
+      "va": "0xffd08110",
+      "word": "0x1da80258"
+    },
+    {
+      "i": 5,
+      "offset": "0x6114",
+      "va": "0xffd08114",
+      "word": "0x00000000"
+    },
+    {
+      "i": 6,
+      "offset": "0x6118",
+      "va": "0xffd08118",
+      "word": "0x02d00000"
+    },
+    {
+      "i": 7,
+      "offset": "0x611c",
+      "va": "0xffd0811c",
+      "word": "0x00001df0"
+    },
+    {
+      "i": 8,
+      "offset": "0x6120",
+      "va": "0xffd08120",
+      "word": "0x00faa011"
+    },
+    {
+      "i": 9,
+      "offset": "0x6124",
+      "va": "0xffd08124",
+      "word": "0x00fae0a0"
+    },
+    {
+      "i": 10,
+      "offset": "0x6128",
+      "va": "0xffd08128",
+      "word": "0x00fae0a0"
+    },
+    {
+      "i": 11,
+      "offset": "0x612c",
+      "va": "0xffd0812c",
+      "word": "0x00faa011"
+    },
+    {
+      "i": 12,
+      "offset": "0x6130",
+      "va": "0xffd08130",
+      "word": "0x00faa011"
+    },
+    {
+      "i": 13,
+      "offset": "0x6134",
+      "va": "0xffd08134",
+      "word": "0x00faa011"
+    },
+    {
+      "i": 14,
+      "offset": "0x6138",
+      "va": "0xffd08138",
+      "word": "0x071b0000"
+    },
+    {
+      "i": 15,
+      "offset": "0x613c",
+      "va": "0xffd0813c",
+      "word": "0x00000000"
+    },
+    {
+      "i": 16,
+      "offset": "0x6140",
+      "va": "0xffd08140",
+      "word": "0x04000000"
+    },
+    {
+      "i": 17,
+      "offset": "0x6144",
+      "va": "0xffd08144",
+      "word": "0x00000000"
+    },
+    {
+      "i": 18,
+      "offset": "0x6148",
+      "va": "0xffd08148",
+      "word": "0x04000000"
+    },
+    {
+      "i": 19,
+      "offset": "0x614c",
+      "va": "0xffd0814c",
+      "word": "0x00000000"
+    },
+    {
+      "i": 20,
+      "offset": "0x6150",
+      "va": "0xffd08150",
+      "word": "0x071b0000"
+    },
+    {
+      "i": 21,
+      "offset": "0x6154",
+      "va": "0xffd08154",
+      "word": "0x00000000"
+    },
+    {
+      "i": 22,
+      "offset": "0x6158",
+      "va": "0xffd08158",
+      "word": "0x071b0000"
+    },
+    {
+      "i": 23,
+      "offset": "0x615c",
+      "va": "0xffd0815c",
+      "word": "0x00000000"
+    },
+    {
+      "i": 24,
+      "offset": "0x6160",
+      "va": "0xffd08160",
+      "word": "0x071b0000"
+    },
+    {
+      "i": 25,
+      "offset": "0x6164",
+      "va": "0xffd08164",
+      "word": "0x00000000"
+    },
+    {
+      "i": 26,
+      "offset": "0x6168",
+      "va": "0xffd08168",
+      "word": "0x008f0080"
+    },
+    {
+      "i": 27,
+      "offset": "0x616c",
+      "va": "0xffd0816c",
+      "word": "0x00000000"
+    },
+    {
+      "i": 28,
+      "offset": "0x6170",
+      "va": "0xffd08170",
+      "word": "0x03800100"
+    },
+    {
+      "i": 29,
+      "offset": "0x6174",
+      "va": "0xffd08174",
+      "word": "0x00000000"
+    },
+    {
+      "i": 30,
+      "offset": "0x6178",
+      "va": "0xffd08178",
+      "word": "0x03800100"
+    },
+    {
+      "i": 31,
+      "offset": "0x617c",
+      "va": "0xffd0817c",
+      "word": "0x00000000"
+    },
+    {
+      "i": 32,
+      "offset": "0x6180",
+      "va": "0xffd08180",
+      "word": "0x008f0080"
+    },
+    {
+      "i": 33,
+      "offset": "0x6184",
+      "va": "0xffd08184",
+      "word": "0x00000000"
+    },
+    {
+      "i": 34,
+      "offset": "0x6188",
+      "va": "0xffd08188",
+      "word": "0x008f0080"
+    },
+    {
+      "i": 35,
+      "offset": "0x618c",
+      "va": "0xffd0818c",
+      "word": "0x00000000"
+    },
+    {
+      "i": 36,
+      "offset": "0x6190",
+      "va": "0xffd08190",
+      "word": "0x008f0080"
+    },
+    {
+      "i": 37,
+      "offset": "0x6194",
+      "va": "0xffd08194",
+      "word": "0x00000000"
+    },
+    {
+      "i": 38,
+      "offset": "0x6198",
+      "va": "0xffd08198",
+      "word": "0x0053002f"
+    },
+    {
+      "i": 39,
+      "offset": "0x619c",
+      "va": "0xffd0819c",
+      "word": "0x00c2009c"
+    },
+    {
+      "i": 40,
+      "offset": "0x61a0",
+      "va": "0xffd081a0",
+      "word": "0x011e015b"
+    },
+    {
+      "i": 41,
+      "offset": "0x61a4",
+      "va": "0xffd081a4",
+      "word": "0x02000200"
+    }
+  ],
+  "strong": {
+    "note": "Color Chrome STRONG = nodos 0,3,4,5 escalados 256->512. primary words 14,20,22,24 -> 0x06360000; secondary words 26,32,34,36 -> 0x011e0100.",
+    "rows": [
+      {
+        "i": 0,
+        "offset": "0x6100",
+        "va": "0xffd08100",
+        "word": "0x00000001"
+      },
+      {
+        "i": 1,
+        "offset": "0x6104",
+        "va": "0xffd08104",
+        "word": "0x00000001"
+      },
+      {
+        "i": 2,
+        "offset": "0x6108",
+        "va": "0xffd08108",
+        "word": "0x1f501e91"
+      },
+      {
+        "i": 3,
+        "offset": "0x610c",
+        "va": "0xffd0810c",
+        "word": "0x1f170000"
+      },
+      {
+        "i": 4,
+        "offset": "0x6110",
+        "va": "0xffd08110",
+        "word": "0x1da80258"
+      },
+      {
+        "i": 5,
+        "offset": "0x6114",
+        "va": "0xffd08114",
+        "word": "0x00000000"
+      },
+      {
+        "i": 6,
+        "offset": "0x6118",
+        "va": "0xffd08118",
+        "word": "0x02d00000"
+      },
+      {
+        "i": 7,
+        "offset": "0x611c",
+        "va": "0xffd0811c",
+        "word": "0x00001df0"
+      },
+      {
+        "i": 8,
+        "offset": "0x6120",
+        "va": "0xffd08120",
+        "word": "0x00faa011"
+      },
+      {
+        "i": 9,
+        "offset": "0x6124",
+        "va": "0xffd08124",
+        "word": "0x00fae0a0"
+      },
+      {
+        "i": 10,
+        "offset": "0x6128",
+        "va": "0xffd08128",
+        "word": "0x00fae0a0"
+      },
+      {
+        "i": 11,
+        "offset": "0x612c",
+        "va": "0xffd0812c",
+        "word": "0x00faa011"
+      },
+      {
+        "i": 12,
+        "offset": "0x6130",
+        "va": "0xffd08130",
+        "word": "0x00faa011"
+      },
+      {
+        "i": 13,
+        "offset": "0x6134",
+        "va": "0xffd08134",
+        "word": "0x00faa011"
+      },
+      {
+        "i": 14,
+        "offset": "0x6138",
+        "va": "0xffd08138",
+        "word": "0x06360000"
+      },
+      {
+        "i": 15,
+        "offset": "0x613c",
+        "va": "0xffd0813c",
+        "word": "0x00000000"
+      },
+      {
+        "i": 16,
+        "offset": "0x6140",
+        "va": "0xffd08140",
+        "word": "0x04000000"
+      },
+      {
+        "i": 17,
+        "offset": "0x6144",
+        "va": "0xffd08144",
+        "word": "0x00000000"
+      },
+      {
+        "i": 18,
+        "offset": "0x6148",
+        "va": "0xffd08148",
+        "word": "0x04000000"
+      },
+      {
+        "i": 19,
+        "offset": "0x614c",
+        "va": "0xffd0814c",
+        "word": "0x00000000"
+      },
+      {
+        "i": 20,
+        "offset": "0x6150",
+        "va": "0xffd08150",
+        "word": "0x06360000"
+      },
+      {
+        "i": 21,
+        "offset": "0x6154",
+        "va": "0xffd08154",
+        "word": "0x00000000"
+      },
+      {
+        "i": 22,
+        "offset": "0x6158",
+        "va": "0xffd08158",
+        "word": "0x06360000"
+      },
+      {
+        "i": 23,
+        "offset": "0x615c",
+        "va": "0xffd0815c",
+        "word": "0x00000000"
+      },
+      {
+        "i": 24,
+        "offset": "0x6160",
+        "va": "0xffd08160",
+        "word": "0x06360000"
+      },
+      {
+        "i": 25,
+        "offset": "0x6164",
+        "va": "0xffd08164",
+        "word": "0x00000000"
+      },
+      {
+        "i": 26,
+        "offset": "0x6168",
+        "va": "0xffd08168",
+        "word": "0x011e0100"
+      },
+      {
+        "i": 27,
+        "offset": "0x616c",
+        "va": "0xffd0816c",
+        "word": "0x00000000"
+      },
+      {
+        "i": 28,
+        "offset": "0x6170",
+        "va": "0xffd08170",
+        "word": "0x03800100"
+      },
+      {
+        "i": 29,
+        "offset": "0x6174",
+        "va": "0xffd08174",
+        "word": "0x00000000"
+      },
+      {
+        "i": 30,
+        "offset": "0x6178",
+        "va": "0xffd08178",
+        "word": "0x03800100"
+      },
+      {
+        "i": 31,
+        "offset": "0x617c",
+        "va": "0xffd0817c",
+        "word": "0x00000000"
+      },
+      {
+        "i": 32,
+        "offset": "0x6180",
+        "va": "0xffd08180",
+        "word": "0x011e0100"
+      },
+      {
+        "i": 33,
+        "offset": "0x6184",
+        "va": "0xffd08184",
+        "word": "0x00000000"
+      },
+      {
+        "i": 34,
+        "offset": "0x6188",
+        "va": "0xffd08188",
+        "word": "0x011e0100"
+      },
+      {
+        "i": 35,
+        "offset": "0x618c",
+        "va": "0xffd0818c",
+        "word": "0x00000000"
+      },
+      {
+        "i": 36,
+        "offset": "0x6190",
+        "va": "0xffd08190",
+        "word": "0x011e0100"
+      },
+      {
+        "i": 37,
+        "offset": "0x6194",
+        "va": "0xffd08194",
+        "word": "0x00000000"
+      },
+      {
+        "i": 38,
+        "offset": "0x6198",
+        "va": "0xffd08198",
+        "word": "0x0053002f"
+      },
+      {
+        "i": 39,
+        "offset": "0x619c",
+        "va": "0xffd0819c",
+        "word": "0x00c2009c"
+      },
+      {
+        "i": 40,
+        "offset": "0x61a0",
+        "va": "0xffd081a0",
+        "word": "0x011e015b"
+      },
+      {
+        "i": 41,
+        "offset": "0x61a4",
+        "va": "0xffd081a4",
+        "word": "0x02000200"
+      }
+    ]
+  },
+  "injection": {
+    "goal": "Que el build de params de MOVIE emita este bloque (hoy solo lo emite la ruta still).",
+    "still_path_ref": "still lo cablea en 0x3179358 (<- reccfUsbRaw/reccurfrm).",
+    "video_path": "recmvrReccRoute 0x3185f4c -> 0x318a3c8 (build params movie, PPFP/IIFP); usa su propio 3D LUT y NO invoca selective_colour.",
+    "options": [
+      "A) Extender el build de params de movie (0x318a3c8) para escribir estos 42 words en 0xffd08100 (como still). INFERIDO: verificar en banco que el pipeline de movie respeta selective_colour.",
+      "B) Bakear el efecto en el 3D LUT de movie (si A no se respeta). Mas pesado pero sin depender del gate."
+    ],
+    "caveat": "En FHD (modos YC) no hay develop RIFP de color -> seria cambio mayor. 4K/6K es la via realista.",
+    "blocked_here": "La inyeccion en firmware es RE/disasm de la ruta de video -> Ghidra local (bloqueado en este entorno). Este spec es el payload a cablear."
+  }
+}
