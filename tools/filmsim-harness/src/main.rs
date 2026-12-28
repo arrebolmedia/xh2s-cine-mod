@@ -1025,7 +1025,10 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64) ->
         let wlo = (1.0 - (y / 0.35).clamp(0.0, 1.0)).clamp(0.0, 1.0); // 1 en negro, 0 en y>=0.35
         let wlo = wlo * wlo * (3.0 - 2.0 * wlo); // suave
         let blk = (y / 0.02).clamp(0.0, 1.0); // protege negro absoluto (0 en y=0)
-        let t = dark_teal * wlo * blk;
+        // GUARDA DE CALIDOS: el teal se salta lo calido (R domina) -> pelo/piel en sombra
+        // quedan intactos; teal solo en oscuros neutros/frios (como en Fury Road).
+        let warm = ((c[0] - c[1].max(c[2])) / 0.03).clamp(0.0, 1.0);
+        let t = dark_teal * wlo * blk * (1.0 - warm);
         c[0] -= t * 0.6;
         c[1] += t * 0.1;
         c[2] += t * 0.5;
