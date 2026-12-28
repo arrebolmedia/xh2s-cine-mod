@@ -69,8 +69,27 @@ interno y su despacho. Tres capas:
    - Bandas de luma `0x5258` (4 bounds 1B + 5 pares shift Q8 / gain Q8).
    - Curvas tonales `0x4224/0x4264/0x42a4` (de una lista firmware de 34 curvas de 0x4c bytes).
    - Switches `0x4200` / YC `0x5100`; YCbCr `0x5200`.
-   - **Banco de LUTs 3D** 17³: **RESIDENTE EN RAM, construido en el boot — NO está en el flash** (corrección verificada esta sesión). El VA `0x1d1dd88` citado antes es incorrecto: en los streams ese offset (stream_00 file_off 0x8fcd88) es una **tabla de onda con signo** (|máx| 8231 > 4095, imposible para nodos 12-bit), no una LUT; un barrido agnóstico de formato sobre los 9 streams dio **0 coincidencias** del cubo. La copia viva está en RAM (~`0x1d1dd88`) / SRAM `0xff960000` (~0xd000) **tras el init**; se extrae booteando el firmware (cámara o emulador) y volcando esa región.
-   - **Extracción dinámica en el emulador — NO práctica aquí (verificado):** el boot ocioso **no** construye los nodos 3D (solo las matrices de color en `0xff96cb00/0xff96cb30`); el banco de nodos (`0xff961000`, 0xb640) se arma **solo en un revelado de foto disparado** (opt-in `XT5_STILL_PATH=real` + disparador). La SRAM `0xff960000` es MMIO `bringup-stub` (no `--dump`-able; sus escrituras CPU se ven en `board-state.json`, pero si son por DMA no se capturan). El ancla `0x1d1dd88` es la tabla sinusoidal **también en RAM viva**. Además la X-H2S **no expone film-sim como dial/control** en el modelo (solo `mode_dial`): fijar Classic Chrome exige navegar el menú (o PTP `FilmSimulation` 0xd001). Cada boot-a-REC ~30–45 min de reloj → automatizar la UI es impráctico. **Camino fiable: volcado de RAM de la cámara real** (región `0xff960000`, ~0xd000) y decodificar con `from_table_bytes` (bloque de CC = código 0xb).
+   - **Banco de cubos 3D — SÍ está en el flash/DAT** (corrección VERIFICADA esta sesión; supersede la conclusión previa
+     de "residente en RAM / no en flash", que era el modelo X-T5/emulador). Banco real de xh2s-730: VA **`0x1f3eaa8`**
+     (file_off **`0xB1DAA8`**), stride `0xb640`, **count=4** (global `[0x1f6c3a8]`, file_off `0xB4B3A8`, init 4). Los 4
+     cubos decodifican como nodos 12-bit válidos (0 overflow, node(0,0,0)=0, rampas monótonas) → almacenados verbatim en
+     el DAT. El ancla vieja `0x1d1dd88` sí era una tabla de onda (eso aplica al modelo X-T5, no a xh2s). **No** hace falta
+     volcar RAM de cámara ni disparar un revelado para tener los cubos.
+   - **El cubo NO se elige por código de sim** (VERIFICADO). El build (`0x32408a4`) carga los 4 cubos en bucle fijo
+     (w20=0..3) vía el proveedor `0x169b750`; el código de sim solo alimenta las **matrices** (`0x3240534`). Lo que
+     diferencia a cada sim = matriz + curvas + croma + luma-bands (ruta de registros `0xffd02000`), **no** un cubo por
+     sim. Los 4 cubos son casi con certeza las variantes de **Color Chrome** (Off/Weak/Strong + Blue) compartidas por
+     todas las sims (INFERIDO fuerte). No existe tabla código→offset-de-cubo por film-sim.
+   - **Inyección de cubo propio (SD→RAM, DAT intacto) — chokepoint VERIFICADO:** `0x169b750` (s00, file_off `0x27A750`)
+     es el ÚNICO lector del banco (`adrp 0x1f6c000 +0x3a8`=count; `adrp 0x1f3e000 +0xaa8`=base; `madd idx·0xb640`).
+     Parche: reserva RAM del loader con los 4 cubos originales + nuestro 5º; reescribir los inmediatos adrp/add → arena,
+     count 4→5 (`0xB4B3A8`) y el bound `cmp w20,#4` @`0x3240a2c` (file_off `0x576A2C`) → #5. Bytes verificables; DAT intacto.
+   - **Hueco honesto:** como el cubo no es por-sim, meter un 5º no lo liga solo a nuestra sim. Para que SOLO la nuestra lo
+     use: (i) localizar el selector runtime de índice de cubo (Color-Chrome) a tiempo de píxel y gatearlo a nuestro
+     código; o (ii) forzar en nuestra sim Color-Chrome ON + matrices identidad (look = puro cubo). El selector runtime NO
+     quedó localizado — siguiente paso. Alternativa: ruta first-set por puntero (`0xffd08000`), verificar si xh2s la usa
+     en vivo. **Degradación:** un código de sim nuevo sin poblar no crashea (default ≈Provia); poblar = descriptor 1677 +
+     dispatch `0x373acb0` + mapper `0x3778c64` + rama de matrices `0x3240534` + UI.
    - Formato de LUT (verificado contra `FilmLut::from_table_bytes`, imaging_colour.rs:474-507): 8 parity-banks × 729 nodos × 8B = `0xb640` por LUT; `bank=((b&1)<<2)|((g&1)<<1)|(r&1)`, `index=(b>>1)*81+(g>>1)*9+(r>>1)`, `w0=out_r|out_g<<16`, `w1=out_b`, 12-bit.
    - Film-sim → código interno de develop (setter `reccfSetDevelopParaFilmSimulation` @VA 0x31796d0, dispatch 23 halfwords @0x373acb0): **Classic Chrome = enum 13 → código 0xb** (escribe en job +0x1d). Mapa: 0→1,1→3,2→1,3→2,5→0xa,7→6,8→8,9→7,10→9,11→5,12→4,13→0xb,14→0xc,15→0xe,16→0xd,17→0xf…22→0x14.
 
