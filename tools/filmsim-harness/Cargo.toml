@@ -1,0 +1,27 @@
+# Harness NUESTRO para prototipar film simulations sobre el modelo de color puro
+# del emulador openfugaku (justjake/fujimod). NO contiene código de terceros:
+# usa los crates del emulador como PATH DEPENDENCY (checkout de solo lectura al lado).
+#
+# El checkout del emulador debe existir en: ../../../fuji/openfugaku-tools
+# (ver README.md). La ruta puede variar: ajusta las dos líneas `path = ...`.
+
+[package]
+name = "filmsim-harness"
+version = "0.1.0"
+edition = "2021"
+
+# Workspace vacío: este crate es su propio root y NO se engancha a ningún
+# workspace padre (ni el nuestro ni el del emulador).
+[workspace]
+
+[[bin]]
+name = "filmsim-harness"
+path = "src/main.rs"
+
+[dependencies]
+# Modelo de color puro del RIFP (ColourPath, FilmLut, develop_422_line, ...).
+fujimod-emulator-xp5-imaging = { path = "../../../fuji/openfugaku-tools/crates/emulator-xp5-imaging" }
+# Capa X-Trans (Raw, Response, Cfa, mosaic_line_cfa = "tomar la foto").
+fujimod-emulator-imaging = { path = "../../../fuji/openfugaku-tools/crates/emulator-imaging" }
+# Decodificador PNG para cargar la foto de escena (paisaje/retrato).
+png = "0.18"
