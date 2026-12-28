@@ -232,17 +232,31 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // mid_orange fijo (medias ya aprobadas), negros limpios, Color +4 de referencia.
         let base_mid = 0.045f64;
         let skin3 = 0.3f64; // piel fijada: pull .3 (ganador)
-        let sat = 1.24f64; // Color +2 base
-        // Grade de EJEMPLO por zona (para ver que cada banda responde). Negro y sombras
-        // profundas quedan NEUTRAS/limpias; split-tone filmico en el resto.
-        let mut demo = [NEUTRAL; 6];
-        demo[2].tint = [0.03, 0.006, -0.03]; // sombras: calidas
-        demo[3].gain = 1.03; // luces: un toque de contraste
-        demo[4].tint = [-0.02, 0.0, 0.03]; // luces altas: frias
-        demo[5] = Zone { lift: -0.02, gain: 0.92, tint: [0.0, 0.0, 0.0] }; // especulares domadas
+        let sat = 1.24f64; // Color +2 base (placeholder; sat fiel = registro nativo, pendiente RE)
+        // --- Grade estilo "Mad Max: Fury Road" (teal-orange terroso) con las 6 bandas:
+        //     negro LIMPIO, sombras teal, luces/altas calidas (polvo), especulares domadas.
+        //     mid_orange = 0 (las zonas hacen el color); piel bronce por skin_orange.
+        let fury = {
+            let mut z = [NEUTRAL; 6];
+            z[0] = Zone { lift: -0.005, gain: 1.0, tint: [0.0, 0.0, 0.0] }; // negro: limpio, un pelin mas hondo
+            z[1] = Zone { lift: -0.010, gain: 0.95, tint: [-0.020, 0.006, 0.026] }; // s.profundas: teal + profundiza
+            z[2] = Zone { lift: 0.0, gain: 0.98, tint: [-0.012, 0.004, 0.016] }; // sombras: teal mas suave
+            z[3] = Zone { lift: 0.0, gain: 1.04, tint: [0.018, 0.004, -0.022] }; // luces: calido (polvo) + contraste
+            z[4] = Zone { lift: 0.0, gain: 1.03, tint: [0.015, 0.0, -0.020] }; // luces altas: calido
+            z[5] = Zone { lift: -0.015, gain: 0.95, tint: [0.008, 0.0, -0.008] }; // especulares: calido, domadas
+            z
+        };
+        let fury_fuerte = {
+            let mut z = fury;
+            for zi in z.iter_mut() {
+                zi.tint = [zi.tint[0] * 1.6, zi.tint[1] * 1.6, zi.tint[2] * 1.6];
+            }
+            z
+        };
         let cfgs = [
-            ("zonas_neutras", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, zones: [NEUTRAL; 6] }),
-            ("zonas_demo", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, zones: demo }),
+            ("neutra", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, zones: [NEUTRAL; 6] }),
+            ("fury", LookCfg { skin_orange: 0.4, mid_orange: 0.0, color_sat: sat, zones: fury }),
+            ("fury_fuerte", LookCfg { skin_orange: 0.5, mid_orange: 0.0, color_sat: sat, zones: fury_fuerte }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
