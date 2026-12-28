@@ -107,3 +107,20 @@ Dos displays comparten la codificación (shutter×100; >0 = denominador; <0 = se
   5. `b file+0x54f94` (epílogo). No tocar "1/" (no existe en el DOTLCD).
 - **Bloque B — EVF/LCD trasera (opcional, la del "1/48s"):** builder `file+0x3c0e0`: suprimir strcpy "1/"
   en `file+0x3c15c..0x3c168`, y reemplazar el `itoa(denom)` de `file+0x3c188` por `itoa(angle)`. Buffer `0xffe174c8`.
+
+## Validación en el emulador openfugaku (VERIFICADO)
+- El lazy-app **se carga en RAM** (VA/físico `0x4ff7000`, paginado desde flash 0xf20000; dump byte-idéntico a
+  stream_02). El formateador vive en `0x504be88` (= file+0x54e88), rama rápida `0x504c138`, renderer item-2
+  `0x504f6c8`. Tabla fps OS en `0x1cb6b00` (región OS mapeada, legible por `--dump`).
+- **Montaje probado:** `--patch` (TOML: address/original_hex/patched_hex/at_ms) escribe RAM del guest en vivo,
+  verifica bytes originales y **no toca el DAT**. Inyectar el trampolín y seguir arrancando: verificado.
+  Otras vías: `--stub`, `--mod` (FJMODP01, la ruta real de tarjeta), reempaquetar stream_02 (solo para imagen real).
+- **Límites del emulador:**
+  - El **DOTLCD no está modelado en XP5** (`display.rs` solo bank0 EVF / bank1 LCD trasero). El readout del
+    sub-LCD superior **no se captura**. → el panel propio del mod se valida **funcionalmente** (watch-pcs del
+    formateador + inspección del buffer de string), no visualmente.
+  - Arranque por defecto = Movie-**AUTO** → el formateador no se ejecuta. Hay que llevar a Movie-MANUAL por
+    `--actions` (UI) o pokeando la prop de modo de exposición de video (dirección aún por RE).
+  - Incógnita a cerrar: si el HUD de shutter del **LCD trasero** en Movie-M usa el mismo formateador `0x54e88`
+    → entonces el hook **sí** se vería en bank1. Test: Movie-M + parche + mirar bank1 + `--watch-pcs 0x504be88`.
+- Cámara JSON: `engine:"unicorn"` obligatorio (Hypervisor solo macOS).
