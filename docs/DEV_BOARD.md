@@ -30,10 +30,15 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
   1.29×); 120p full-width = 2.63 Gpix/s vs techo de lectura ~1.5 Gpix/s. Existe una ruta de FOV completo
   por binning 2:1 (más blanda) que Fuji no expone — eso sería decisión de producto, no imposibilidad.
 
-## 5. Grano / halation foto (ver RE_GRAIN_HALATION) — RE de hooks EN CURSO
-- **Halation foto:** la más realista; reusa la cadena Clarity existente.
-- **Grano selectivo foto:** factible con una pasada SW nueva (ruido modulado por luma).
-- Ambas en **video:** tope-HW.
+## 5. Grano / halation foto (ver RE_GRAIN_HALATION) — DISEÑO RESUELTO
+- Mecánica común (elegante): **pasada CPU sobre el buffer YC422 en DRAM**, enganchada en el orquestador
+  `0x03163c74` tras el `ret` de `recfClarityStill` (`0x03163d80`).
+- **Halation foto:** pasada de croma teñida hacia rojo/naranja, ponderada por la luma difuminada de
+  Clarity (ctx+0x2ea0) como máscara de bloom; intensidad reusa la LUT de `recfClarityStill`.
+- **Grano selectivo foto:** pasada sobre plano Y con tile blue-noise autorado, amplitud por curva de luma
+  (gate "solo altas/medios") = molde de la LUT de 256 B de `recfClarityStill`.
+- Reservas: punto de registro INFERIDO; efecto solo validable en cámara; cache flush del rango DRAM.
+- Ambas en **video:** tope-HW (Clarity solo-foto; rate de grabación).
 
 ## Pendientes de RE (volvieron stub, re-correr)
 - Re-mapa del subsistema **AF** (pistas previas: af_task_main 0x3447c48, AF context 0x4b13620).
