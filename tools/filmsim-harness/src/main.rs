@@ -228,13 +228,13 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // más CC-por-registros como referencia. Cada variante vuelca su .bin.
         // v2 y v3 elegidas; cada una con Color de Fuji +2 y +4 (multiplicador de
         // croma sobre CC_BASE_CHROMA: +2->1.24, +4->1.48; antes 1.0 = 0.82, apagado).
-        let v2 = (0.05f64, 0.035f64, 0.030f64);
-        let v3 = (0.07f64, 0.050f64, 0.045f64);
+        let v2 = (0.05f64, 0.030f64); // (piel, naranja de medias)
+        let v3 = (0.07f64, 0.045f64);
         let cfgs = [
-            ("v2_sat2", LookCfg { skin_orange: v2.0, deep_teal: v2.1, mid_red: v2.2, color_sat: 1.24 }),
-            ("v2_sat4", LookCfg { skin_orange: v2.0, deep_teal: v2.1, mid_red: v2.2, color_sat: 1.48 }),
-            ("v3_sat2", LookCfg { skin_orange: v3.0, deep_teal: v3.1, mid_red: v3.2, color_sat: 1.24 }),
-            ("v3_sat4", LookCfg { skin_orange: v3.0, deep_teal: v3.1, mid_red: v3.2, color_sat: 1.48 }),
+            ("v2_sat2", LookCfg { skin_orange: v2.0, mid_orange: v2.1, color_sat: 1.24 }),
+            ("v2_sat4", LookCfg { skin_orange: v2.0, mid_orange: v2.1, color_sat: 1.48 }),
+            ("v3_sat2", LookCfg { skin_orange: v3.0, mid_orange: v3.1, color_sat: 1.24 }),
+            ("v3_sat4", LookCfg { skin_orange: v3.0, mid_orange: v3.1, color_sat: 1.48 }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
@@ -694,8 +694,7 @@ fn teal_orange_lut_bytes() -> Vec<u8> {
 #[derive(Clone, Copy)]
 struct LookCfg {
     skin_orange: f64, // empuje de piel hacia naranja
-    deep_teal: f64,   // sombras profundas -> teal
-    mid_red: f64,     // sombras medias -> rojizo
+    mid_orange: f64,  // sombras medias -> naranja (negros profundos limpios, sin tinte)
     color_sat: f64,   // multiplicador de croma sobre CC_BASE_CHROMA (= Color de Fuji)
 }
 
@@ -733,13 +732,11 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
     for ch in c.iter_mut() {
         *ch = (luma + (*ch - luma) * CC_BASE_CHROMA * k.color_sat).clamp(0.0, 1.0);
     }
-    // 4) split-tone por luma + piel naranja (offsets pequeños, 0..1)
+    // 4) naranja en sombras medias + piel naranja; NEGROS PROFUNDOS LIMPIOS (sin tinte).
     let y = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-    let w_deep = (1.0 - y / 0.18).clamp(0.0, 1.0); // sombras profundas
-    let w_mid = (1.0 - (y - 0.30).abs() / 0.18).clamp(0.0, 1.0); // sombras medias
-    c[0] += -k.deep_teal * w_deep + k.mid_red * w_mid;
-    c[1] += 0.5 * k.deep_teal * w_deep;
-    c[2] += k.deep_teal * w_deep;
+    let w_mid = (1.0 - (y - 0.30).abs() / 0.18).clamp(0.0, 1.0); // banda de sombras medias
+    c[0] += k.mid_orange * w_mid; // R arriba
+    c[2] -= 0.5 * k.mid_orange * w_mid; // B abajo => naranja (no rojo puro)
     let skin = (c[0] - c[2]).max(0.0) * y.clamp(0.0, 1.0); // calidez*luma = pieles
     c[0] += k.skin_orange * skin;
     c[2] -= 0.5 * k.skin_orange * skin;

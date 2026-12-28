@@ -150,8 +150,9 @@ y la revela sobre el RAF, junto a `base` (PROVIA) y `cc_skinwarm` (referencia po
 registros). Cada variante vuelca su cubo en `out/our_cube_<tag>.bin`. El look se
 define en `our_look()` (`src/main.rs`): matriz skin-warm + curva CC **en dominio
 lineal** (mismo contraste que CC; linealizar antes de la curva evita el lavado por
-doble gamma) + croma (`color_sat` = Color de Fuji) + split-tone (sombras profundas
-teal, medias rojizas) + piel naranja. Editar `cfgs[]` para las variantes.
+doble gamma) + croma (`color_sat` = Color de Fuji) + sombras medias al naranja
+(`mid_orange`) con **negros profundos limpios** (sin tinte) + piel naranja. Editar
+`cfgs[]` para las variantes.
 
 > **Nota (banco de cubos) — corrección verificada.** El banco de cubos 3D SÍ está
 > en el flash (VA `0x1f3eaa8`, count=4), **no** en `0x1d1dd88` (eso es el modelo
