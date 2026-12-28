@@ -69,23 +69,30 @@ lee/escribe la prop en el store y la persiste. El loader solo garantiza que la r
   - **Grano:** sobre el control **GRAIN EFFECT** existente (roughness + size). Remapear sus valores a nuestros niveles;
     si se quieren más que los stock (suave/medio/fuerte × Small/Med), **extender el enum Setp** de ese control (añadir
     registros en `0x1ef1aa8`).
-  - **Halation:** **no tiene control nativo.** Repurposing de un efecto existente que no usemos (candidatos: Color
-    Chrome FX Blue, Clarity, Smooth Skin Effect), remapeando su enum a los niveles de halation. Evita relocar tablas de
-    hijos. (Alternativa cara: añadir fila a una escena nativa.)
+  - **Halation:** **no tiene control nativo.** Se añade como **entrada nueva dentro de un menú Fuji existente**
+    (p.ej. en IMAGE QUALITY, junto a Grain Effect) — NO repurposing de un efecto ajeno. Implica la vía cara: insertar
+    fila en escena nativa (relocar la tabla de hijos a una reserva + parchear `children_offset`/contador, 1 hook + RE
+    por escena).
   - **Shutter 180°:** ya es nativo (readout del obturador existente, gateado por modo). Ver §8.
 - Los toggles siguen pasando por la maquinaria stock Setp/GET/SET ⇒ se ven y persisten **nativos**.
-- **Coste (del RE):** añadir filas NUEVAS a una escena nativa es caro (relocar tabla de hijos + parchear
-  `children_offset`/contador, 1 hook + RE por escena). Por eso integramos **mapeando a controles existentes**: el coste
-  por feature baja a repuntar los casos GET/SET de un id existente al trampolín del mod.
-- **Plantilla por feature:** (1) elegir el control stock destino (id Setp existente); (2) repuntar sus casos GET/SET
-  (jump-table) al trampolín del mod; (3) si se amplían valores, extender su enum en `0x1ef1aa8` + persistencia;
-  (4) runtime-gate del hook de la feature según el valor; (5) demo en emulador (bank1).
+- **Coste (del RE):** features CON control stock (film-sim, grano) reusan/extienden ese control ⇒ barato (repuntar
+  GET/SET de un id existente + extender su enum). Features SIN equivalente (halation) van como **fila nueva en escena
+  nativa** = vía cara (relocar tabla de hijos + parchear `children_offset`/contador, 1 hook + RE por escena); se asume
+  ese coste para el resultado nativo que el usuario quiere.
+- **Plantilla por feature:** CON control stock: (1) elegir el id Setp destino; (2) repuntar sus GET/SET (jump-table) al
+  trampolín; (3) si se amplían valores, extender su enum en `0x1ef1aa8` + persistencia; (4) runtime-gate del hook según
+  el valor; (5) demo en emulador (bank1). SIN control stock (halation): añadir (0) localizar el nodo de la escena
+  destino + relocar su tabla de hijos + parchear `children_offset`/contador para insertar la fila nueva.
 
 ## 8. Caso Shutter (resuelto conceptualmente)
 - Toggle on/off (o lista Speed/Angle, hermano de SHUTTER_TYPE id 2086) que **gatea en runtime** el hook del readout
   ya demostrado (formateador lazy-app, muestra 180). Ver RE_SHUTTER_ANGLE. Para marcar el modo ángulo se añade el
-  **glifo de grado** al valor (la fuente del OSD sí lo tiene: `0x43` → °) ⇒ "180°", gateado por modo (en curso). El
-  "S.A." literal NO es viable por patch: la fuente no tiene 'S' y "S.S." es un bitmap (tile `0x642`).
+  **glifo de grado** al valor (la fuente del OSD sí lo tiene: byte **`0x44`** → °; `0x43`/`0x45` son blancos) ⇒ "180°".
+  LOGRADO en emulador (bank1, foto-M): valor "180°" (ASCII manual + `0x44` + NUL, hook `0x504c138`) y etiqueta "S.S."
+  blanqueada (24 descriptores icon-id `0xff000642` → texto vacío). El "S.A." literal NO es viable por patch (la fuente
+  no tiene 'S'; "S.S." es un bitmap tile `0x642`). **Gate:** NO hay flag nativo velocidad-vs-ángulo en foto (el ángulo
+  es concepto de MOVIE); el gate correcto es **stills↔movie** (ramificar el hook sobre el selector `[0x2937240]+0x1017b0`
+  → ángulo solo en video), pendiente de fijar el valor movie con una corrida Movie-M.
 
 ## 9. Hueco honesto (bloquea un patch byte-exacto)
 - **El VA concreto del nodo de escena movie/shutter de xh2s-730, su layout de filas y la base de menu_cursor NO son

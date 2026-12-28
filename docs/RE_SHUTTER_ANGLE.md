@@ -79,10 +79,12 @@ Sobrescribir la rama rápida en **`file+0x55138`** (cine-only; w20>0=denom×100,
 4. `b file+0x54f94` (epílogo de 0x54e88).
 
 ### Cierre de sub-detalles (VERIFICADO)
-- **Glifo '°':** no existe como carácter en ninguna cadena dinámica del OSD (itoa escribe ASCII puro; chars
-  no-dígito observados solo `. " - /`). El readout de FOCUSRING_ROTATION_ANGLE (switch `file+0x6225c`) copia
-  strings "110".."450" **sin** byte de grado. → el `°` es un **elemento de layout**, no concatenable. El hook
-  emite "180"; para el símbolo hay que añadir/reusar una etiqueta de grado en el layout del DOTLCD.
+- **Glifo '°': CORREGIDO (VERIFICADO en emulador).** En la fuente de valor del lazy-app (foto-M) el grado **SÍ**
+  existe: byte **`0x44`** (`0x43` y `0x45` son blancos; prueba `1C2D3E4F` → "12°34F"). Renderiza escribiendo el ASCII
+  **a mano** en el buffer del valor (3 dígitos + `0x44` + NUL), NO vía `itoa` (que dejaba el string sin dibujar el
+  símbolo). "180°" demostrado en bank1 (hook `0x504c138`). La afirmación previa ("el `°` es elemento de layout, no
+  concatenable") valía para el barrido con `itoa`; con stores manuales es concatenable en esa fuente. La superficie
+  DOTLCD/cine usa otra fuente y NO se re-testeó: puede diferir.
 - **Prefijo "1/":** el string "1/" (`file+0x4456c8`) tiene **un solo xref**, en `file+0x3c160` — la ruta
   **EVF/LCD**, NO el DOTLCD. En el DOTLCD el firmware **no** dibuja "1/" (`draw` del campo shutter `file+0x3fb1c0`
   emite solo el número; el "1/" es serigrafía del cristal o no está) → nada que suprimir ahí. En EVF se suprime
