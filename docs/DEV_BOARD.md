@@ -9,6 +9,14 @@ y del cargador abierto **FJMODP01** (`openfugaku/mod_loader.rs`). RE del mecanis
 sistema de menú/ajustes del firmware + cómo un mod FJMODP01 inyecta un toggle. Caso shutter: ítem "Shutter Display:
 Speed / Angle" que activa/desactiva el hook del readout `0x54e88`.
 
+## Requisito — todo en la SD; el DAT 7.30 NO se toca
+Decisión del usuario: el mod vive **entero en la tarjeta SD** (cargador FJMODP01 + lista de parches + payload) y se
+aplica **en RAM al bootear**, verificando los bytes originales. **No** se modifica el DAT 7.30 (FWUP0027.DAT) ni la
+flash de la cámara. Los file-offsets (file_off = VA − base) son solo la **referencia** para localizar dónde parchear la
+imagen en ejecución — no implican reescribir el DAT; este solo sirve de copia de referencia para RE. Corolario: el color
+de las sims propias va por **parámetros de develop (override)** = puro parche de registros/código en RAM, no inyección
+de LUT en el banco de RAM.
+
 ## 1. Mod limpio (parches de bytes) — parches VERIFICADOS, falta tarjeta
 - **Fix 2 (timing 36→32 ms, stream_00):** 3 sitios, idénticos a 7.31.
   - file_off 0x2e11fc, 0x2e14a0: `15 94 91 52` → `15 a0 8f 52`
@@ -19,8 +27,8 @@ Speed / Angle" que activa/desactiva el hook del readout `0x54e88`.
     **contradice** la etiqueta "no descartar": el NOP podría **forzar** la ruta de descarte. El efecto real
     NO es demostrable estáticamente — **confirmar en cámara antes de shippear**. No afirmar que "mejora el AF".
 - Detalle y verificación byte a byte en [`../patches/FIX_SPEC_730.md`](../patches/FIX_SPEC_730.md).
-- **Pendiente:** hornear streams parcheados en imagen 7.30 vía FJMODP01 + loader SD-boot y
-  boot-validar la imagen PARCHEADA (hasta ahora solo boot-validado el 7.30 **stock**).
+- **Pendiente:** empaquetar la lista de parches en la SD y aplicarla **en RAM al boot** vía FJMODP01 + loader SD-boot;
+  boot-validar la imagen **parcheada en RAM** (hasta ahora solo boot-validado el 7.30 **stock**). El DAT no se reescribe.
 
 ## 2. False color — diseño listo (ver RE_FALSE_COLOR)
 - Vía **HW-zebra**: solo **1 banda de luma** a pantalla completa (= highlight/zebra clásico), o
