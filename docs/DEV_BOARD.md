@@ -76,6 +76,20 @@ de LUT en el banco de RAM.
   (`recmvrReccRoute 0x3185f4c`→`0x318a3c8`) usa su propio 3D LUT y no lo invoca. Habilitarlo en 4K/6K = extender
   el build de params de movie o bakearlo en el LUT de movie (INFERIDO, verificar en banco).
 
+## 7. S-curve focus pull (cinematic) — DEFAULT del mod · DISEÑO LISTO, parche pendiente de RE
+- **Qué es:** perfil de velocidad de enfoque tipo *focus pull* cinematográfico — slew rápido con ease-in y
+  **desaceleración suave al llegar** (estilo Sony), en vez del slew-a-tope + parón stock que causa jitter.
+  Reportado por un dev externo (video de edvardrants, DATO no verificación); es feature aparte, NO toca Fix1/Fix2.
+- **Decisión del usuario:** debe venir **predeterminado (on)** en el mod, junto con Fix1 y Fix2. Aun así aplica el
+  requisito de arquitectura: ítem de menú on/off (default on), más adelante selección de preset de curva.
+- **Diseño (listo, sin firmware):** modelo `tools/scurve_model.py`; perfil `v_cmd = v_max·min(r/d_brake,1)^p` con
+  límite de aceleración (ease-in). Defaults: **v_max=4.0, d_brake=0.45, p=0.7**. Curva normalizada exportada a
+  [`../tools/scurve_default_profile.json`](../tools/scurve_default_profile.json) (tabla r→v_norm, unit-agnóstica).
+- **Pendiente (requiere RE/desensamblado del drive de foco — bloqueado en este entorno; vía Ghidra/Defense Access):**
+  localizar dónde la cámara ordena la velocidad/paso de enfoque por tick de AF e **inyectar** el perfil (lógica nueva,
+  NO un byte-flip como Fix1/Fix2). Con los offsets del drive se cablea en la lista de parches SD-boot y se exporta la
+  tabla a sus unidades. Verificar en cámara (overshoot, suavidad, que no "cace" de más).
+
 ## RE resuelta (antes stub)
 - **AF:** mapeado (ver [`RE_AF.md`](RE_AF.md)) — af_task_main 0x3447c48, context 0x4b13620; + caveat de Fix1.
 - **Streams:** enumerados y decodificados todos (ver [`RE_STREAMS.md`](RE_STREAMS.md)) — 4 method4 + kernel + recursos.
@@ -85,3 +99,5 @@ de LUT en el banco de RAM.
 - **Confirmar Fix1 en cámara** (su efecto AF es estáticamente incierto).
 - ~~Reescribir verify_fix1.py/find_fix1.py contra 7.30~~ ✅ hecho: reescritos como verificación de bytes (sin capstone) contra 7.30; gate verificado en file_off 0x77e360 (VA 0x3448360), ancla única en 0x77e3b8 (gate = ancla−0x58).
 - **Tarjeta SD-boot:** hornear imagen 7.30 parcheada y boot-validarla (hasta ahora solo el 7.30 stock).
+- **S-curve (default del mod):** diseño listo; falta RE del drive de foco para inyectar el perfil y cablearlo en la
+  lista SD-boot junto a Fix1/Fix2 (ver sección 7).

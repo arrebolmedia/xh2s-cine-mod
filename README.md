@@ -16,6 +16,7 @@ Ver [`docs/DEV_BOARD.md`](docs/DEV_BOARD.md). Resumen:
 | Función | Clase | Estado |
 |---|---|---|
 | Mod limpio (Fix1 gate + Fix2 timing) | parches de bytes | **parches verificados**, falta armar tarjeta SD-boot |
+| S-curve focus pull (cinematic) · **default** | lógica AF inyectada | **diseño listo** (`tools/scurve_model.py` + perfil JSON); parche pendiente de RE del drive de foco |
 | False color | overlay monitor | diseño listo; HW-zebra = 1 banda / full-band = OSD-SW |
 | Shutter angle | ajustes/comportamiento | **RE completo + DEMOSTRADO en emulador** (readout 60→180° en el LCD principal) |
 | 4K open-gate | modo de grabación | **probable factible** (gate-SW, ~30p) |

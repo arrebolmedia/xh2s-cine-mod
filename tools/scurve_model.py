@@ -85,7 +85,26 @@ def main():
     ap.add_argument("--fps", type=float, default=24.0)
     ap.add_argument("--out", default="/tmp/scurve.png")
     ap.add_argument("--sweep", action="store_true", help="varias durezas p en un gráfico")
+    ap.add_argument("--export", metavar="JSON", help="vuelca el perfil por defecto (tabla v vs r) a JSON y sale")
+    ap.add_argument("--npts", type=int, default=65, help="puntos de la tabla exportada")
     args = ap.parse_args()
+
+    if args.export:
+        import json
+        r = [i / (args.npts - 1) for i in range(args.npts)]        # distancia restante normalizada 0..1
+        v = [args.vmax * min(x / args.dbrake, 1.0) ** args.p for x in r]
+        vn = [x / args.vmax for x in v]                             # velocidad normalizada 0..1
+        doc = {
+            "_comment": "Perfil S-curve de focus pull (DISEÑO, no firmware). Curva normalizada "
+                        "velocidad-vs-distancia-restante; escalar a las unidades del drive de foco "
+                        "al implementar el parche. v_cmd = v_max * min(r/d_brake,1)^p.",
+            "params": {"v_max": args.vmax, "d_brake": args.dbrake, "p": args.p, "a_max": args.amax},
+            "table_r_vnorm": [[round(a, 5), round(b, 5)] for a, b in zip(r, vn)],
+        }
+        with open(args.export, "w") as f:
+            json.dump(doc, f, indent=2, ensure_ascii=False)
+        print("exportado:", args.export, f"({args.npts} puntos)")
+        return
 
     import matplotlib
     matplotlib.use("Agg")
