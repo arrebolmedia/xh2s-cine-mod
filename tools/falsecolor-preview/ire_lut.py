@@ -76,6 +76,32 @@ CLIP_BLACK = BANDS[0][2]
 
 
 # ---------------------------------------------------------------------------
+# PALETA ARRI (estilo ALEXA / salida Rec.709): 6 DIANAS + resto en GRISES
+# ---------------------------------------------------------------------------
+# A diferencia de la paleta "cine" de arriba (que colorea TODO el rango), el
+# false color de ARRI deja la imagen en ESCALA DE GRISES y solo marca 6 dianas
+# de exposicion con color. Asi se sigue viendo la foto y solo "saltan" los
+# puntos clave: negro aplastado, casi-negro, 18% gris (key), piel (+1 stop),
+# casi-clip y clip de blanco.
+#
+# AVISO DE RIGOR: estos bordes IRE son los valores de ARRI ALEXA (salida
+# Rec.709) MAS DIFUNDIDOS en guias publicas; la fuente autoritativa es el white
+# paper de ARRI (arri.com), que el proxy de esta sesion no alcanza, y las guias
+# generales no coinciden al 100%. Pendiente: verificar contra ese white paper.
+# El NUEVO false color LogC4 de ARRI (2023+) se define por zonas en stops/LogC,
+# no por IRE; esto clona el esquema clasico por IRE que pidio el usuario.
+ARRI_BANDS = [
+    # ire_low, ire_high, (R,   G,   B),   etiqueta
+    (  0.0,   2.5, (176,   0, 255), "clip negro (crushed)"),        # morado
+    (  2.5,   4.0, (  0,   0, 255), "casi negro"),                  # azul
+    ( 38.0,  42.0, (  0, 230,   0), "18% gris / key"),              # verde
+    ( 52.0,  56.0, (255, 130, 200), "piel (+1 stop sobre gris)"),   # rosa
+    ( 97.0,  99.0, (255, 255,   0), "casi clip"),                   # amarillo
+    ( 99.0, 100.0, (255,   0,   0), "clip blanco 100%+"),           # rojo
+]
+
+
+# ---------------------------------------------------------------------------
 # MAPEO LUMA <-> IRE
 # ---------------------------------------------------------------------------
 def _legal_edges(nbits):
@@ -113,6 +139,21 @@ def color_for_ire_hard(ire):
     return BANDS[-1][2]
 
 
+def color_for_ire_arri(ire, gray8):
+    """
+    Paleta ARRI: color de diana si el IRE cae en una de las 6 bandas; si no,
+    GRIS (gray8, gray8, gray8) = la luma real (passthrough de la imagen).
+    """
+    if ire < 0.0:
+        return ARRI_BANDS[0][2]
+    if ire >= 100.0:
+        return ARRI_BANDS[-1][2]
+    for lo, hi, rgb, _ in ARRI_BANDS:
+        if lo <= ire < hi:
+            return rgb
+    return (gray8, gray8, gray8)
+
+
 def _band_centers():
     """Lista (ire_centro, rgb) para la variante suave."""
     pts = []
@@ -144,14 +185,25 @@ def color_for_ire_smooth(ire):
     return pts[-1][1]
 
 
-def build_lut(nbits=10, smooth=False, legal_range=False):
+def build_lut(nbits=10, smooth=False, legal_range=False, palette="cine"):
     """
     Devuelve una lista de 2**nbits tuplas (R,G,B), indexada por el code value
     de luma. nbits=10 -> 1024 entradas; nbits=8 -> 256 entradas.
+
+    palette="cine": paleta de espectro continuo (BANDS, colorea todo).
+    palette="arri": 6 dianas (ARRI_BANDS) + resto en grises (passthrough).
+    'smooth' solo aplica a la paleta "cine".
     """
     n = 2 ** nbits
-    picker = color_for_ire_smooth if smooth else color_for_ire_hard
+    maxv = n - 1
     out = []
+    if palette == "arri":
+        for cv in range(n):
+            ire = code_to_ire(cv, nbits, legal_range=legal_range)
+            gray8 = int(round(cv / maxv * 255.0))
+            out.append(tuple(color_for_ire_arri(ire, gray8)))
+        return out
+    picker = color_for_ire_smooth if smooth else color_for_ire_hard
     for cv in range(n):
         ire = code_to_ire(cv, nbits, legal_range=legal_range)
         out.append(tuple(picker(ire)))
@@ -183,6 +235,17 @@ def to_json(nbits=10):
         ],
         "lut_hard_fullrange": [list(c) for c in build_lut(nbits, smooth=False, legal_range=False)],
         "lut_smooth_fullrange": [list(c) for c in build_lut(nbits, smooth=True, legal_range=False)],
+        "arri_note": (
+            "Esquema ARRI ALEXA clasico (salida Rec.709): 6 dianas + resto en "
+            "grises. Bordes IRE segun guias publicas; pendiente verificar contra "
+            "el white paper de ARRI (arri.com). El LogC4 false color (2023+) usa "
+            "zonas en stops/LogC, no IRE."
+        ),
+        "bands_arri": [
+            {"ire_low": lo, "ire_high": hi, "rgb": list(rgb), "label": lbl}
+            for (lo, hi, rgb, lbl) in ARRI_BANDS
+        ],
+        "lut_arri_fullrange": [list(c) for c in build_lut(nbits, palette="arri", legal_range=False)],
     }
     return json.dumps(doc, indent=1)
 

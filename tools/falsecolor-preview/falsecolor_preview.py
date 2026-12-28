@@ -185,28 +185,33 @@ def main():
     ap.add_argument("--input", default=None, help="foto real a procesar (por defecto default-scene).")
     ap.add_argument("--no-photo", action="store_true", help="omitir la foto real.")
     ap.add_argument("--smooth", action="store_true", help="usar variante suave de la paleta.")
+    ap.add_argument("--arri", action="store_true",
+                    help="paleta ARRI (6 dianas + resto en grises) en vez del espectro continuo.")
     args = ap.parse_args()
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    lut1024 = ire_lut.build_lut(nbits=10, smooth=args.smooth, legal_range=False)
+    palette = "arri" if args.arri else "cine"
+    pfx = "arri_" if args.arri else ""
+    bands = ire_lut.ARRI_BANDS if args.arri else ire_lut.BANDS
+    lut1024 = ire_lut.build_lut(nbits=10, smooth=args.smooth, legal_range=False, palette=palette)
     luma_lut8 = build_luma_lut8(lut1024)
     written = []
 
     # --- Carta de prueba ---
     chart = make_testchart()
     chart_fc = apply_falsecolor(chart, luma_lut8)
-    p1 = os.path.join(OUT_DIR, "01_testchart_original.png")
-    p2 = os.path.join(OUT_DIR, "02_testchart_falsecolor.png")
-    p3 = os.path.join(OUT_DIR, "03_testchart_sidebyside.png")
+    p1 = os.path.join(OUT_DIR, pfx + "01_testchart_original.png")
+    p2 = os.path.join(OUT_DIR, pfx + "02_testchart_falsecolor.png")
+    p3 = os.path.join(OUT_DIR, pfx + "03_testchart_sidebyside.png")
     chart.save(p1)
     chart_fc.save(p2)
     side_by_side(chart, chart_fc).save(p3)
     written += [p1, p2, p3]
 
     # --- Leyenda de paleta ---
-    p4 = os.path.join(OUT_DIR, "04_palette_legend.png")
-    make_legend(ire_lut.BANDS).save(p4)
+    p4 = os.path.join(OUT_DIR, pfx + "04_palette_legend.png")
+    make_legend(bands).save(p4)
     written.append(p4)
 
     # --- Foto real ---
@@ -219,9 +224,9 @@ def main():
             nh = int(photo.height * maxw / photo.width)
             photo = photo.resize((maxw, nh), Image.LANCZOS)
         photo_fc = apply_falsecolor(photo, luma_lut8)
-        p10 = os.path.join(OUT_DIR, "10_photo_original.png")
-        p11 = os.path.join(OUT_DIR, "11_photo_falsecolor.png")
-        p12 = os.path.join(OUT_DIR, "12_photo_sidebyside.png")
+        p10 = os.path.join(OUT_DIR, pfx + "10_photo_original.png")
+        p11 = os.path.join(OUT_DIR, pfx + "11_photo_falsecolor.png")
+        p12 = os.path.join(OUT_DIR, pfx + "12_photo_sidebyside.png")
         photo.save(p10)
         photo_fc.save(p11)
         side_by_side(photo, photo_fc).save(p12)
