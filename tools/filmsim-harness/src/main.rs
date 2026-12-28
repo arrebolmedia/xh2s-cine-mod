@@ -259,7 +259,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // PROVIA + Color Chrome real + empuje SUTIL por tono: azul->teal, piel->naranja.
             {
                 let cc = color_chrome_words();
-                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0);
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0, 0.0);
                 std::fs::write(out_dir.join("push_cube.bin"), &push_bytes).expect("volcar push");
                 let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
                     .expect("el push cube debe decodificar");
@@ -273,7 +273,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // Igual + saturacion Color +4 (ESTIMADA ~1.48x croma; menu Color real no aislado).
             {
                 let cc = color_chrome_words();
-                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0);
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0, 0.0);
                 let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
                     .expect("el push cube debe decodificar");
                 (
@@ -286,7 +286,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // Color Chrome STRONG (real, luma-only) + sat mas fuerte (1.70 est) + push.
             {
                 let cc = color_chrome_words_strong();
-                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.10);
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.10, 0.18);
                 let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
                     .expect("el push cube debe decodificar");
                 (
@@ -1016,7 +1016,7 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
 /// Cubo propio (mismo layout 17^3 / 8 bancos / 12-bit que `teal_orange_lut_bytes`).
 /// Empuje SUTIL de croma por tono sobre RGB ya revelado (PROVIA). Solo rota hue: piel -> naranja
 /// y azul -> teal; no toca tono ni satura. `skin_orange` y `blue_teal` son intensidades 0..~0.3.
-fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64) -> [f64; 3] {
+fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_dark: f64) -> [f64; 3] {
     let mut c = rgb;
     // OSCUROS -> teal: tint gateado a sombras (pico ~luma 0.15, cae a 0 en medios), con una
     // leve proteccion del negro absoluto para que no quede fango. teal = menos R, mas G/B.
@@ -1065,10 +1065,21 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64) ->
             c[i] = c[i] * (1.0 - bamt) + oriented[i] * bamt;
         }
     }
-    // LIMPIAR negros mas oscuros: neutraliza CUALQUIER tint en el negro profundo (venga del
-    // blue->teal, dark_teal o lo que sea). Mezcla hacia gris(luma) con gate fuerte al negro.
+    // OSCURECER SOMBRAS (suave): reduce luma en sombras (pico en negro, cae a 0 en y>=0.45),
+    // preservando el tono (escala los 3 canales por igual).
+    if shadow_dark != 0.0 {
+        let ys = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+        let sw = (1.0 - (ys / 0.45).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+        let sw = sw * sw * (3.0 - 2.0 * sw);
+        let f = 1.0 - shadow_dark * sw;
+        for ch in c.iter_mut() {
+            *ch *= f;
+        }
+    }
+    // LIMPIAR negros mas oscuros: neutraliza CUALQUIER tint en el negro profundo. Gate ENSANCHADO
+    // a y<0.12 (cubre ~2 nodos del cubo 17^3) para que la interpolacion no sangre teal al negro.
     let yk = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-    let kill = (1.0 - (yk / 0.06).clamp(0.0, 1.0)).clamp(0.0, 1.0); // 1 en negro, 0 en y>=0.06
+    let kill = (1.0 - (yk / 0.12).clamp(0.0, 1.0)).clamp(0.0, 1.0); // 1 en negro, 0 en y>=0.12
     let kill = kill * kill * (3.0 - 2.0 * kill);
     if kill > 0.0 {
         for ch in c.iter_mut() {
@@ -1082,7 +1093,7 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64) ->
 }
 
 /// Cubo 17^3 del empuje sutil (mismo layout que our_cube_lut_bytes, pero con push_look).
-fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64, dark_teal: f64) -> Vec<u8> {
+fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_dark: f64) -> Vec<u8> {
     let axis = 17usize;
     let mut bytes = vec![0u8; 8 * 729 * 8];
     for b in 0..axis {
@@ -1093,7 +1104,7 @@ fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64, dark_teal: f64) -> Vec<
                     g as f64 / (axis - 1) as f64,
                     b as f64 / (axis - 1) as f64,
                 ];
-                let o = push_look(inp, skin_orange, blue_teal, dark_teal);
+                let o = push_look(inp, skin_orange, blue_teal, dark_teal, shadow_dark);
                 let node: [u32; 3] =
                     std::array::from_fn(|c| (o[c] * 4095.0).round().clamp(0.0, 4095.0) as u32);
                 let bank = ((b & 1) << 2) | ((g & 1) << 1) | (r & 1);
