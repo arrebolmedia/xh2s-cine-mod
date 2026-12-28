@@ -256,6 +256,15 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
                         .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0)),
                 )
             },
+            // PROVIA real + Color Chrome STRONG aislado (sin sat ni push) para comparar limpio.
+            {
+                let cc = color_chrome_words_strong();
+                (
+                    format!("{prefix}_provia_cchrome_strong"),
+                    ColourPath::from_words(words_fn(&provia_template_words()))
+                        .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0)),
+                )
+            },
             // PROVIA + Color Chrome real + empuje SUTIL por tono: azul->teal, piel->naranja.
             {
                 let cc = color_chrome_words();
