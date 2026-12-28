@@ -1,0 +1,13 @@
+# Firmware de Fujifilm — NUNCA versionar ni redistribuir
+*.DAT
+*.bin
+fw730/
+fw730_streams/
+# Repos ajenos (solo lectura, no redistribuir)
+justjake/
+openfugaku-tools/
+# temporales
+*.pyc
+__pycache__/
+*.png
+/tmp/

@@ -1,0 +1,37 @@
+# Tablero de desarrollo — X-H2S CINE Mod 7.30
+
+Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado sin cita directa.
+
+## 1. Mod limpio (parches de bytes) — parches VERIFICADOS, falta tarjeta
+- **Fix 2 (timing 36→32 ms, stream_00):** 3 sitios, idénticos a 7.31.
+  - file_off 0x2e11fc, 0x2e14a0: `15 94 91 52` → `15 a0 8f 52`
+  - file_off 0x2e14c0: `00 94 91 52` → `00 a0 8f 52`
+- **Fix 1 (gate de descarte, stream_01):** el gate se movió vs 7.31 (era 0x77e504).
+  - file_off 0x77e360 (VA 0x3448360): `e0 00 00 54` (`b.eq`) → `1f 20 03 d5` (`nop`)
+- Detalle y verificación byte a byte en [`../patches/FIX_SPEC_730.md`](../patches/FIX_SPEC_730.md).
+- **Pendiente:** hornear streams parcheados en imagen 7.30 vía FJMODP01 + loader SD-boot y
+  boot-validar la imagen PARCHEADA (hasta ahora solo boot-validado el 7.30 **stock**).
+
+## 2. False color — diseño listo (ver RE_FALSE_COLOR)
+- Vía **HW-zebra**: solo **1 banda de luma** a pantalla completa (= highlight/zebra clásico), o
+  hasta **4 zonas espaciales** disjuntas por banco. **No** da un false color multi-banda full-frame.
+- Vía **OSD-SW**: única ruta para el espectro IRE completo (LUT luma→color por pixel en el plano OSD).
+- Banco objetivo del monitor trasero (LCD 900×600): **bank1 = 0xff9a0000**.
+
+## 3. Shutter angle — diseño listo, RE de hooks EN CURSO
+- Clase ajustes/comportamiento; validable en emulador. Math y IDs en [`SHUTTER_ANGLE_DESIGN.md`](SHUTTER_ANGLE_DESIGN.md).
+- RE pendiente: hook fps→SS, hook display, dispatcher de ajustes (ID→handler).
+
+## 4. Modos de grabación (ver RE_RECORDING_MODES)
+- **4K open-gate:** probable **gate de software** (~30p). La lectura de área completa ya existe.
+- **120fps sin recorte:** probable **tope de HW** (ancho de banda de lectura del sensor).
+- Pendiente: cerrar el 120 con el registro de modo de lectura del sensor.
+
+## 5. Grano / halation foto (ver RE_GRAIN_HALATION) — RE de hooks EN CURSO
+- **Halation foto:** la más realista; reusa la cadena Clarity existente.
+- **Grano selectivo foto:** factible con una pasada SW nueva (ruido modulado por luma).
+- Ambas en **video:** tope-HW.
+
+## Pendientes de RE (volvieron stub, re-correr)
+- Re-mapa del subsistema **AF** (pistas previas: af_task_main 0x3447c48, AF context 0x4b13620).
+- Decodificar streams **kernel/lazy-app** (tablas de propiedades indexadas por ID).
