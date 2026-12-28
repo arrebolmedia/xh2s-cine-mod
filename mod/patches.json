@@ -2,65 +2,388 @@
   "mod": "xh2s-cine-mod",
   "firmware": "7.30",
   "dat": "FWUP0027.DAT",
-  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (loader FJMODP01 + payload); el DAT 7.30 NO se reescribe. file_off = VA - base del stream. 'active' = montado; 'pending_payload'/'pending_re' = declarado, aun no montable.",
+  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (loader FJMODP01 + payload); el DAT 7.30 NO se reescribe. file_off = VA - base del stream. 'active' = montado; 'pending_payload'/'pending_re' = declarado, aun no montable. Inventario completo (13 features + topes-HW + arquitectura) derivado de los docs de RE.",
   "streams": {
-    "stream_00": { "dat_off": "0x300274", "base_va": "0x1421000", "role": "OS / lenscom" },
-    "stream_01": { "dat_off": "0x840274", "base_va": "0x2cca000", "role": "app / tarea AF" }
+    "stream_00": {
+      "dat_off": "0x300274",
+      "base_va": "0x1421000",
+      "role": "OS / lenscom"
+    },
+    "stream_01": {
+      "dat_off": "0x840274",
+      "base_va": "0x2cca000",
+      "role": "app / tarea AF"
+    }
   },
   "features": [
     {
       "id": "fix2_timing",
-      "name": "AF timing 36->32 ms",
-      "menu": { "item": "AFfix", "default": "on" },
+      "name": "AF timing 36->32 ms (Fix 2)",
       "status": "active",
-      "verified": "byte+disasm vs streams 7.30 (idem 7.31)",
       "stream": "stream_00",
+      "verified_level": "VERIFICADO — FIX_SPEC_730.md tabla Fix2: 3 palabras con VA/file_off/old/new; movz #0x8ca0(36000)→#0x7d00(32000); copia fw730_streams/stream_00_fixed.bin, sha parcheado 28fd18d0. stream_00 VA base 0x1421000, dat_off 0x300274, sha base a32a90b7.",
+      "menu": "Sin item de menu en estos docs; es parche fijo al boot, no seleccionable (ON permanente). No hay menu Fujifilm documentado aqui.",
       "words": [
-        { "file_off": "0x2e11fc", "va": "0x17021fc", "old": "0x52919415", "new": "0x528fa015", "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00" },
-        { "file_off": "0x2e14a0", "va": "0x17024a0", "old": "0x52919415", "new": "0x528fa015", "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00" },
-        { "file_off": "0x2e14c0", "va": "0x17024c0", "old": "0x52919400", "new": "0x528fa000", "asm": "movz w0,#0x8ca0 -> movz w0,#0x7d00" }
-      ]
+        {
+          "file_off": "0x2e11fc",
+          "va": "0x17021fc",
+          "old": "0x52919415",
+          "new": "0x528fa015",
+          "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00 (36000->32000); bytes LE 15 a0 8f 52"
+        },
+        {
+          "file_off": "0x2e14a0",
+          "va": "0x17024a0",
+          "old": "0x52919415",
+          "new": "0x528fa015",
+          "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00; bytes LE 15 a0 8f 52"
+        },
+        {
+          "file_off": "0x2e14c0",
+          "va": "0x17024c0",
+          "old": "0x52919400",
+          "new": "0x528fa000",
+          "asm": "movz w0,#0x8ca0 -> movz w0,#0x7d00; bytes LE 00 a0 8f 52"
+        }
+      ],
+      "hook_points": [
+        "stream_00 (lenscom), VA base 0x1421000",
+        "VA 0x17021fc / 0x17024a0 / 0x17024c0"
+      ],
+      "caveat": "Byte-flips verificados contra el stream, pero el EFECTO AF no es validable en emulador (openfugaku no modela foco) ni quedo cerrado en estatico; aun NO hay tarjeta SD construida ni boot-validada (ver item sd_card_build). El video de edvardrants (dato externo, NO verificacion nuestra) corrobora solo el timing (42ms=1/24s; ~15->24 mediciones/s). Solo prueba real = camara (riesgo brick)."
     },
     {
       "id": "fix1_gate",
-      "name": "AF gate (no descartar medicion tras mover lente)",
-      "menu": { "item": "AFfix", "default": "on" },
+      "name": "AF gate: no descartar medicion (Fix 1)",
       "status": "active",
-      "verified": "byte+ancla estructural vs 7.31; gate re-localizado para 7.30",
-      "caveat": "La polaridad del b.eq CONTRADICE la etiqueta 'no descartar': el NOP podria FORZAR el descarte. Efecto real NO demostrable estaticamente. Confirmar en camara (A/B) antes de shippear. No afirmar que 'mejora el AF'.",
       "stream": "stream_01",
+      "verified_level": "VERIFICADO (ubicacion/bytes) — FIX_SPEC_730.md tabla Fix1 + RE_AF.md: VA 0x3448360 / file_off 0x77e360, b.eq 0x344837c -> nop; copia fw730_streams/stream_01_fixed.bin, sha parcheado 9a356f38. Gate localizado por ancla unica 'mov x5,#0x2cc; mov w4,#2; mov w3,#0x800' en file_off 0x77e3b8, gate = ancla-0x58. stream_01 VA base 0x2cca000, dat_off 0x840274, sha base 86c8c9f0.",
+      "menu": "Sin item de menu en estos docs; parche fijo al boot (ON permanente), no seleccionable. No hay menu Fujifilm documentado aqui.",
       "words": [
-        { "file_off": "0x77e360", "va": "0x3448360", "old": "0x540000e0", "new": "0xd503201f", "asm": "b.eq 0x344837c -> nop" }
-      ]
+        {
+          "file_off": "0x77e360",
+          "va": "0x3448360",
+          "old": "0x540000e0",
+          "new": "0xd503201f",
+          "asm": "b.eq 0x344837c -> nop; bytes LE 1f 20 03 d5"
+        }
+      ],
+      "hook_points": [
+        "af_task_main @ VA 0x3447c48 (pump ThreadX, cola 0x65)",
+        "AF context base VA 0x4b13620 (x19)",
+        "msg 0x17dd -> handler 0x3448324 (MEDICION/defocus)",
+        "gate NOP @ VA 0x3448360 / file_off 0x77e360",
+        "ancla @ file_off 0x77e3b8"
+      ],
+      "caveat": "CAVEAT DE POLARIDAD (exigido por el usuario): el doc dice que la polaridad del b.eq CONTRADICE la etiqueta 'no descartar' — el NOP en este sitio podria FORZAR la ruta de descarte (lo opuesto al nombre). Efecto INCIERTO en ambas direcciones; conflicto sin resolver con el video de edvardrants (dato externo), que describe Fix1 como 'evitar' el descarte. No asumir que 'mejora el AF': seria atribucion sin evidencia. Requiere trazar flujo de control (disasm) y/o prueba en camara ANTES de shippear. Ademas, tarjeta SD aun no construida ni boot-validada."
     },
     {
       "id": "shutter_display_angle",
-      "name": "Shutter Display: Speed / Angle",
-      "menu": { "item": "Shutter Display", "default": "off", "select": ["Speed", "Angle"] },
+      "name": "Shutter: display y seleccion de angulo",
       "status": "pending_payload",
-      "verified": "RE completo + demo en emulador (foto-M). Trampolin de 48 B.",
-      "blocker": "Requiere region payload (trampolin) + hook word; aun no empaquetado. Falta Movie-M por Q-menu y glifo.",
-      "stream": "stream_01",
-      "hook_va": "0x54e88_lazyapp",
-      "trampoline_va": "0x504c138"
+      "stream": [
+        "stream_00",
+        "stream_02"
+      ],
+      "verified_level": "VERIFICADO: formateador del readout en lazy-app file+0x54e88 (VA inferida 0x504be88, base ~0x4ff7000), rama rápida file+0x55138 (0x504c138), renderer item DOTLCD file+0x586c8 (0x504f6c8, item-id 2=shutter -> bl 0x54e88); lee prop 2730 (0xaaa), w20=denom x100. Tabla fps-movie OS VA 0x1cb6b00 (+0x1c=fps x1000). Trampolín de 48B demostrado FUNCIONAL Y VISUALMENTE en emulador bank1 (foto-M): ANTES 'S.S. 60' -> DESPUÉS 'S.S. 180' (1/60@30p=round(36*30000/6000)=180), variante 25p='S.S. 150'. Cita: RE_SHUTTER_ANGLE.md secc. 'Consumidor DOTLCD' y 'Demostración visual en bank1'. || Puntos de enganche VERIFICADOS: proveedor del target de SS a interceptar VA 0x1654a10; normalizador/clamp 0x1643fbc (min 0x1639068, max 0x1639248); ApplyMovieExposure 0x164f894 (sitio fps 0x164fc3c, sitio SS 0x164fb98); cadena de disparo 0x1650184->0x16502b0->0x164f894; struct estado movie base 0x29c3100. Math (denom=round(360*fps/angulo)) INFERIDO del diseño. Cita: RE_SHUTTER_ANGLE.md secc. 'Hook de recálculo fps->SS'. || readout LOGRADO en emulador (bank1, foto-M): valor '180°' (ASCII manual + byte 0x44=° + NUL, hook 0x504c138) y etiqueta 'S.S.' blanqueada (24 descriptores icon-id 0xff000642 -> texto vacio). El toggle/gate y el patch byte-exacto NO estan: gate stills<->movie pendiente de corrida Movie-M; nodo de escena movie/shutter no recuperable (§9). Ver RE_SHUTTER_ANGLE. || VERIFICADO (mecanismo de dispatch): enrutado por ID vía dos jump tables del compilador indexadas por (id-1); thunk GET 0x14535ec→0x15f51bc→dispatcher 0x15c8db8 (jump table 0x1a6e698); thunk SET 0x14535c4→core 0x15c8cb0; gestor Setp (tabla densa 0x1ef1aa8, índice id*8) para 1601/1598/2090; gestor Prop por dominio para SHUTTER_SPEED(2205). Cita: RE_SHUTTER_ANGLE.md secc. 'Mecanismo de dispatch'.",
+      "menu": "Toggle 'Mostrar ángulo' on/off, default off. Con on, el readout formatea '180' (ángulo) en vez de '1/48' (velocidad). El glifo '°' queda pendiente en la superficie DOTLCD/cine. | Shutter Angle: selección de ángulo {45, 90, 144, 172.8, 180, 270, 360}°, default 180 (select). Submenú: 'Mantener ángulo al cambiar fps' on/off, default on. Estado persistido en la SD como los demás mods. | Lista 'Shutter Display: Speed/Angle' (hermano de SHUTTER_TYPE id 2086) o toggle on/off; default Speed (off). El 'S.A.' literal NO es viable (la fuente no tiene 'S'). | NA — no es item de menú; es la API base (leer/escribir ajuste por ID) de la que dependen los hooks de recálculo y display.",
+      "hook_points": [
+        "Formateador file+0x54e88 (VA 0x504be88); rama rápida file+0x55138 (VA 0x504c138); rama segundos file+0x54f20; epílogo file+0x54f94",
+        "Renderer item DOTLCD file+0x586c8 (VA 0x504f6c8), item-id 2 = shutter",
+        "GET-wrapper local file+0x35d94 (mov w0,#0x641 = 1601); itoa file+0x2e0b8 (VA 0x50250b8, w1=angle,w3=10); strcat glifo grado 0x17f1c1c",
+        "Tabla fps-movie OS VA 0x1cb6b00 (file 0x895b00) stride 0x30, 70 regs, +0x1c = fps x1000",
+        "Bloque B EVF/LCD (opcional): builder file+0x3c0e0; strcpy '1/' file+0x3c15c..0x3c168; itoa(denom) file+0x3c188; buffer 0xffe174c8",
+        "Demo: hook 0x504c138, itoa 0x50250b8; prop lectura 2730 (0xaaa), 2746 solo BULB",
+        "Enganche primario: proveedor target SS VA 0x1654a10",
+        "Normalizador SS VA 0x1643fbc; clamp min VA 0x1639068 / max VA 0x1639248",
+        "ApplyMovieExposure VA 0x164f894 (fps site 0x164fc3c, SS site 0x164fb98); fps handler VA 0x1639bd0",
+        "Disparo: VA 0x1650184 -> 0x16502b0 -> 0x164f894; struct movie base VA 0x29c3100",
+        "GET fps 0x14535ec(1601) + HS_MOVIE_MODE 1598 (descriptor VA 0x1a7eb28); FLICKERLESS(2090) para guarda",
+        "Tabla fps-movie OS VA 0x1cb6b00 (file 0x895b00) stride 0x30, +0x1c = fps x1000",
+        "Hook readout formateador lazy-app VA 0x504c138 (valor '180°')",
+        "Fuente OSD: glifo byte 0x44 -> grado °; 0x43/0x45 son blancos",
+        "Etiqueta 'S.S.' = bitmap tile 0x642; blanqueada via icon-id 0xff000642 (24 descriptores)",
+        "Gate stills<->movie: ramificar sobre el selector [0x2937240]+0x1017b0 (angulo solo en video)",
+        "Ancla estructural lista: SHUTTER_TYPE id 2086 @VA 0x1a8cb48; plantillas enum COLOR_SPACE id260 @0x1a75f28, HIFREQ_FLICKERLESS_MOVIE id2090 @0x1a7c1c8",
+        "GET thunk VA 0x14535ec -> 0x15f51bc -> dispatcher lectura VA 0x15c8db8 (jump table VA 0x1a6e698)",
+        "SET thunk VA 0x14535c4 -> core VA 0x15c8cb0",
+        "SetpSet VA 0x1455930 (core 0x1604da0), commit/notify VA 0x1609ccc; tabla descriptores Setp VA 0x1ef1aa8",
+        "Prop SHUTTER_SPEED(2205): PropSet VA 0x145a65c (core 0x16050bc)",
+        "dispatcher id->nombre (debug) ~VA 0x146c000"
+      ],
+      "caveat": "El DOTLCD (sub-LCD superior) NO está modelado en el emulador XP5 (solo bank0 EVF / bank1 LCD trasero) -> ese readout se valida funcionalmente (watch-pcs + buffer), no visualmente. La demo visual fue en foto-M LCD principal con el mismo formateador, no Movie-M. Glifo '°' = byte 0x44 verificado solo en la fuente foto-M; la superficie DOTLCD/cine puede diferir. Verificado-negativo: el array MOVIE 0x1f1b7d8 y el pool '1/48s' 0x191bfb8 NO son la ruta DOTLCD (0 hits del lazy-app); repuntarlos afecta a EVF/LCD/foto, no al readout DOTLCD de cine. | La tabla de pasos de SS no es estática en stream_00/01 (descriptor Setp 2205/2207 = NULL; tabla runtime en 0x195ba70, head [0x195ba78], stride 0x28, centinela 0x7ffffffe) -> hay que apoyarse en el clamp 0x1643fbc o leer la tabla en cámara. fps SÍ es estática (descriptor 0x1a7eb28, stride 0x10). | El readout '180°' esta demostrado solo en emulador; no equivale a feature montada en SD. El gate correcto es stills<->movie (el angulo es concepto de MOVIE), aun por fijar. | El banco (video vs still) del GET por ID está por confirmar en emulador; descriptor de SS de 2205/2207 en Setp es NULL (la tabla de pasos de SS se puebla en runtime en 0x195ba70).",
+      "blocker": "RE y demo listos (trampolín 48B verificado en emulador vía --patch, que escribe RAM en vivo y NO toca el DAT), pero falta: (1) empaquetar como FJMODP01 (la ruta real de tarjeta SD que también parchea RAM) en lugar de --patch de emulador; (2) leer fps de la tabla OS 0x1cb6b00 en vez del hardcode (30000/25000) de la demo; (3) añadir el glifo '°' en la superficie DOTLCD/cine (no re-testeada); (4) confirmar en Movie-M real qué builder dibuja (0x50330e0 de video vs 0x54e88). El doc NO contiene los valores hex old/new del parche, por eso no es 'active'. | Falta construir/empaquetar el trampolín del hook 0x1654a10 (leer estado del mod + guardas MANUAL & FLICKERLESS off + fps GET 0x14535ec(1601)/1598, calcular denom, devolver SS; el clamp de 0x1643fbc lo encaja al paso). Residual: el global con el índice de registro de fps vigente NO está localizado (prop 1601 es sub-enum: idx=GET(1601)+GET(1603)*4); fallback robusto = indexar 0x1cb6b00+idx*0x30+0x1c, confirmable en cámara. No hay byte-flips literales (old/new) en el doc. | Fijar el valor del selector movie con una corrida Movie-M para el gate stills<->movie (no hay flag nativo velocidad-vs-angulo en foto). Recuperar el nodo de escena movie/shutter (§9). Empaquetar trampolin/payload del toggle. Sin byte-flip (file_off/old/new) en este doc. | Mecanismo transversal, no una feature montable por sí misma. No tiene payload propio ni byte-flips. Sirve de base a los demás hooks. El doc no contiene valores hex old/new."
     },
     {
-      "id": "color_sim_lut",
-      "name": "Film sim propia (PROVIA + look) + Color Chrome en video",
-      "menu": { "item": "Film Sim", "default": "off" },
+      "id": "film_sim_propia",
+      "name": "Film sim propia (PROVIA + look) + 5o cubo LUT 3D",
       "status": "pending_payload",
-      "verified": "RE resuelto + prototipo en harness (emulador). Cubo 17^3 horneado.",
-      "blocker": "Via override de params de develop (0xffd02000) / banco LUT 3D (0x1d1dd88); falta cablear region+words. No validado en camara.",
-      "stream": "stream_01"
+      "stream": [
+        "stream_00",
+        "stream_01"
+      ],
+      "verified_level": "INFERIDO/diseño (§7 'Arquitectura elegida (diseño)'). Anclas de mecanismo VERIFICADAS (tabla Setp 0x1ef1aa8, base CC codigo 0xb citado en el doc); pero el routing del develop dispatch esta marcado 'a verificar' y el nodo de escena FILM SIMULATION no es recuperable estaticamente (§9). || VERIFICADO: offsets de registro (base 0xffd02000) y cadena de despacho (setter 0x31796d0, dispatch 23 halfwords 0x373acb0, descriptor FILM_SIM 1677 @0x1a783e8 file_off 0x6573E8); color validado en emulador XP5 a +-1.6-2.6 niveles Y / <=3.6 Cb/Cr vs X-T50 real. INFERIDO: recorte exacto de 13 curvas por eje dentro de 34, indice type->film, enum [x20+0x395c]. || VERIFICADO: chokepoint 0x169b750 (s00, file_off 0x27A750) es el UNICO lector del banco; banco real xh2s-730 VA 0x1f3eaa8 / file_off 0xB1DAA8, stride 0xb640, count=4 (corregido esta sesion; el ancla vieja 0x1d1dd88 era modelo X-T5). Los 4 cubos decodifican como nodos 12-bit validos. INFERIDO fuerte: los 4 cubos = variantes Color Chrome compartidas, no por-sim. (RE_FILMSIM.md:72-93)",
+      "menu": "Entrada NUEVA anadida a la lista FILM SIMULATION (las de fabrica se conservan); control tipo select, default no seleccionada. | Aparece como nueva film sim en el menu Fuji (requiere strings UI en stream_00 + fila en la lista). Comparte descriptor foto/video (FILM_SIM_MOVIE 1680) -> mismo rango en video. | No es item de menu por si mismo; el look entraria por una sim/Color Chrome existente (los 4 cubos no son per-sim). N/A como entrada de menu.",
+      "words": [
+        {
+          "file_off": "0xB4B3A8",
+          "va": "0x1f6c3a8",
+          "old": "0x04",
+          "new": "0x05",
+          "asm": "count banco 3D-LUT 4->5 (global init, valor exacto del doc)"
+        }
+      ],
+      "hook_points": [
+        "Nuevo registro en el enum de film-sim (Setp tabla VA 0x1ef1aa8)",
+        "Color via develop-params sobre LUT base de Color Chrome (codigo 0xb) + offsets propios",
+        "Fila nueva en escena de la lista FILM SIMULATION (nodo de escena NO recuperado, §9)",
+        "Registros 0xffd02000: matriz color 0x4204 (9 coef 13-bit unity 0x400), croma 0x5234 (2x2 13-bit, 0 para mono), luma-bands 0x5258, curvas 0x4224/0x4264/0x42a4, switches 0x4200, YC 0x5100, YCbCr 0x5200",
+        "Setter reccfSetDevelopParaFilmSimulation @0x31796d0 (s01, base VA 0x2cca000); reccf job+0x200, +0x1d codigo interno, +0x19 flag mono",
+        "Dispatch 23 halfwords @0x373acb0 (Classic Chrome enum13->codigo 0xb)",
+        "Mapper 0x324f9a8 / 0x3778c64; rama matrices 0x3240534",
+        "Descriptor FILM_SIM 1677 @0x1a783e8 file_off 0x6573E8; Setp table 0x1ef1aa8 (id*8)",
+        "Opcional LUT 3D propia via FilmLut::from_table_bytes",
+        "Reader unico 0x169b750 (s00, file_off 0x27A750): adrp 0x1f6c000 +0x3a8=count, adrp 0x1f3e000 +0xaa8=base, madd idx*0xb640",
+        "Banco cubos VA 0x1f3eaa8 / file_off 0xB1DAA8, stride 0xb640, count=4",
+        "count global [0x1f6c3a8] file_off 0xB4B3A8 (init 4)",
+        "build loop fijo w20=0..3 @0x32408a4; bound cmp w20,#4 @0x3240a2c file_off 0x576A2C (->#5; doc no da bytes exactos old/new)",
+        "Formato LUT: 8 parity-banks x 729 nodos x 8B = 0xb640 por LUT (vs FilmLut::from_table_bytes)"
+      ],
+      "caveat": "El doc no aporta offsets/old/new para esta feature; solo el plan y la ancla CC 0xb. Requiere reusar un id Setp libre (id<=3432; ninguno libre en 2080..2300). | Ranuras RESERVADAS rec7/rec20 (4 campos 0x7ffffffe) son placeholders inertes: NO activables solas; activar una = MISMO trabajo que sim nueva. C1-C7 guardan params pero NO LUT propia. Emulador NO modela grano/NR/sharpening/Clarity. | Hueco honesto: el cubo NO es por-sim, meter un 5o no lo liga solo a nuestra sim. El selector runtime de Color-Chrome a tiempo de pixel NO quedo localizado. C1-C7 NO admiten LUT propia. Los bytes del bound cmp no vienen con hex exacto en el doc.",
+      "blocker": "Verificar que el develop dispatch acepta el codigo nuevo y lo rutea a la base CC sin caer a fallback (marcado 'a verificar'). Recuperar el nodo de escena FILM SIMULATION (§9, correr scene builder en emulador) para insertar la fila. Fijar id libre + offsets concretos. No hay byte-flips en el doc. | No hay payload ensamblado ni byte-flips hechos. Falta: asignar ID nuevo (hueco PTP p.ej. 20 o >25) + entrada dispatch 0x373acb0 + caso setter 0x31796d0 + strings UI + poblar matriz/croma/luma/curva; cerrar RE pendiente (job-code->indice tabla por-film, type->film, enum [x20+0x395c]). | Empaquetar payload del loader: reservar arena RAM con los 4 cubos originales + nuestro 5o, reescribir inmediatos adrp/add (0x1f6c000+0x3a8, 0x1f3e000+0xaa8) hacia la arena, aplicar count 4->5 y bound cmp w20,#4->#5. El count-flip esta verificado pero por si solo lee basura tras el banco sin la arena."
     },
     {
-      "id": "scurve_focus",
-      "name": "S-curve focus pull (cinematico)",
-      "menu": { "item": "smooth Fuji / S-curve", "default": "on" },
+      "id": "color_chrome_video",
+      "name": "Color Chrome en video",
       "status": "pending_re",
-      "verified": "Diseno+simulacion listos (tools/scurve_model.py, scurve_default_profile.json).",
-      "blocker": "Logica NUEVA inyectada en el drive de foco; requiere RE/disasm del path de AF (bloqueado en este entorno -> Ghidra local). Sin offsets no es montable.",
-      "stream": "stream_01"
+      "stream": "stream_01",
+      "verified_level": "VERIFICADO: veredicto gate de SOFTWARE, no HW. Productor unico 0x3179358 se invoca SOLO desde still/RAW (reccfUsbRawGetDevelopParameter 0x3136528, reccurfrm 0x3137028/0x3137368); la ruta movie (recmvrReccRoute 0x3185f4c -> 0x318a3c8) NO lo llama. Operador selective_colour/extra_colour, punto por pixel, barato. SIN tope de HW. INFERIDO: la via concreta de inyeccion. (RE_FILMSIM.md:106-124)",
+      "menu": "Item foto ya existe (Color Chrome Effect SHADOWING 265 / Blue BLUE_EFFECT 266, 3 niveles). NO hay par *_MOVIE para color chrome -> exponerlo en video requiere ajuste movie nuevo + inyeccion en el build de params 0x318a3c8.",
+      "hook_points": [
+        "Productor param 0x3179358 (solo still)",
+        "Ruta movie: recmvrReccRoute 0x3185f4c -> 0x318a3c8 (RECC_RESZ, CREATE_VDC_IN_RAW, PPFP, IIFP)",
+        "LUT movie: recmvGet3DLUTParamWorkArea 0x373be60",
+        "Operador: selective_colour 0xffd08100 / extra_colour 0xffd07100 bit14",
+        "PTP Color Chrome 0xd029, Blue 0xd030; ajuste guardado BKUP_STILLCOLOR_CHROME (solo foto)"
+      ],
+      "caveat": "NO es hw_cap: el doc afirma explicitamente 'Sin tope de HW'. Lo verificado es el gate de pipeline y que el operador es barato; la via de inyeccion es inferida.",
+      "blocker": "Via de inyeccion solo INFERIDA (verificar en banco): extender build de params movie 0x318a3c8 (PPFP/IIFP) para leer el ajuste y emitir registros selective_colour/extra_colour como el still, o bakearlo en el 3D LUT de movie. FHD (modos YC) sin develop RIFP de color -> cambio mayor. Sin offsets de parche."
+    },
+    {
+      "id": "grano_selectivo_foto",
+      "name": "Grano selectivo foto (pasada CPU YC422)",
+      "status": "pending_payload",
+      "stream": [
+        "stream_00",
+        "stream_01"
+      ],
+      "verified_level": "VERIFICADO (modelo a copiar): orquestador Clarity 0x03163c74 con post-steps 0x030f96a8/0x030f200c tras ConvertToYC/PostYC (CODE 0x06010600); recbf 0x3732bc8 (stride 0x40, code +0x14) es MANIFIESTO de perfilado, no enruta a funciones (RE_GRAIN_HALATION.md:31-40, 65-73). INFERIDO: el punto exacto de registro del post-step. || diseño (§7). El control GRAIN EFFECT y la tabla enum Setp 0x1ef1aa8 son mecanismo VERIFICADO, pero el doc NO cita el id Setp concreto del grano ni sus entradas GET/SET ni offsets. || VERIFICADO: enganche orquestador 0x03163c74 justo tras ret de recfClarityStill en 0x03163d80, donde la CPU tiene accesible el buffer YCbCr 4:2:2 (worker HW hace submit+wait bloqueante, timeout -1); resultado Clarity en ctx+0x2ea0; gate modo develop ctx+0x3ee0; recbf 0x3732bf8/0x3732bc8 stride 0x40 code+0x14 es manifiesto de perfilado sin routing (RE_GRAIN_HALATION.md:52-56, 44-50).",
+      "menu": "Fujifilm menu: curva amplitud-vs-luma (Off/Weak/Strong x size) via LUT 256B recfClarityStill; sin offset de menu en este doc | Reusa el control GRAIN EFFECT existente (select de niveles); remapear sus valores a los niveles del mod; default stock. | NA (infraestructura compartida, no es item de menu)",
+      "hook_points": [
+        "orquestador 0x03163c74; recfClarityStill 0x030f2164",
+        "post-steps 0x030f96a8 / 0x030f200c",
+        "CODE 0x06010600 (ConvertToYC/PostYC)",
+        "recfGrainStill (nueva, por crear)",
+        "luma bands 0xffd07258; luma low-pass 0xffd07100 bit8",
+        "reccfSetDevelopParaGrainEffect 0x373ae20 = STRING del nombre, NO cuerpo (coexistencia HW grain OFF)",
+        "Control nativo GRAIN EFFECT (parametros roughness + size)",
+        "Extender su enum Setp anadiendo registros en VA 0x1ef1aa8 si se quieren mas niveles que los stock (suave/medio/fuerte x Small/Med)",
+        "hook 0x03163c74; punto tras ret 0x03163d80",
+        "ctx+0x2ea0 (resultado Clarity); gate ctx+0x3ee0",
+        "recbf tabla 0x3732bf8 / 0x3732bc8 (stride 0x40, code +0x14) = manifiesto perfilado",
+        "RIFP base 0xffd02000; requiere cache clean/flush DRAM"
+      ],
+      "caveat": "El punto exacto de registro del post-step es INFERIDO (el modelo copiado si esta verificado). No existe primitiva de ruido en el develop (solo low-pass de luma); hay que autorar la textura. Efecto solo validable en camara. Desactivar grano HW requiere reccfSetDevelopParaGrainEffect, cuyo literal 0x373ae20 es STRING del nombre del simbolo, NO el cuerpo de funcion (sin offset de parche real). | Ninguna cifra de byte-flip en el doc; es el plan de reuso/extension del control stock. | No se puede agregar etapa metiendo una fila en recbf (solo crea etiqueta de profiling, 0 construcciones del literal 0x06010600, sin switch code->funcptr).",
+      "blocker": "Falta autorar un tile de ruido blue-noise int8 media cero 128x128 (16KB), autorar la curva amplitud-vs-luma (molde LUT 256B de recfClarityStill), empaquetar la pasada CPU recfGrainStill (solo plano Y 8-bit) como post-step/trampolin, desactivar el grano HW de fabrica, cache clean/flush y anadir item de menu | Localizar el id Setp destino de GRAIN EFFECT, repuntar sus GET/SET (jump-table) al trampolin, y disasm de sus valores. El doc no da id ni offsets concretos. Es la via barata (reusa control stock) pero falta el RE puntual. | Requisito de arquitectura habilitante para halation y grano: falta empaquetar el trampolin en 0x03163c74/0x03163d80 y la rutina de cache clean/flush del rango DRAM antes de que la siguiente etapa HW lo lea; ningun payload empaquetado todavia"
+    },
+    {
+      "id": "halation_foto",
+      "name": "Halation foto (pasada croma)",
+      "status": "pending_payload",
+      "stream": [
+        "stream_00",
+        "stream_01"
+      ],
+      "verified_level": "VERIFICADO (mecanismo): worker Clarity VA 0x3117db4 lanza receta RIFP 0x06024000 solo-luma; recfClarityStill 0x030f2164 construye LUT 256B; hook orquestador 0x03163c74 tras ret de recfClarityStill en 0x03163d80, con luma difuminada en ctx+0x2ea0 y gate modo develop ctx+0x3ee0 (RE_GRAIN_HALATION.md:21-28, 44-63). INFERIDO: param id halation_strength, gate Clarity-OFF 0x03163cdc, punto exacto de registro. || diseño (§7). Sin control nativo. El nodo de escena destino (IMAGE QUALITY) y su layout de filas NO son recuperables estaticamente (§9).",
+      "menu": "Fujifilm menu: selector 'Halation' intensidad (Off/Weak/Strong) via LUT recfClarityStill; propuesta, sin offset de menu en este doc | Entrada nueva on/off en IMAGE QUALITY junto a Grain Effect; default off. NO repurposing de un efecto ajeno.",
+      "hook_points": [
+        "Clarity worker VA 0x3117db4 (HW, receta RIFP 0x06024000, LUT Clarity_buf+0x400)",
+        "recfClarityStill CPU 0x030f2164 (constructor LUT 256B)",
+        "orquestador/hook 0x03163c74; punto de enganche justo tras ret 0x03163d80",
+        "ctx+0x2ea0 = luma difuminada Clarity = mascara de bloom; gate modo develop ctx+0x3ee0",
+        "gate Clarity-OFF 0x03163cdc (cbz) [INFERIDO]",
+        "strength leido en 0x030f21a4; Clarity develop-param 0x0002101d",
+        "chroma matrix 0xffd07234/0xffd07238; luma bands 0xffd07258; RIFP base 0xffd02000",
+        "Insertar fila nueva dentro de un menu Fuji existente (p.ej. IMAGE QUALITY, junto a GRAIN EFFECT)",
+        "Via cara: relocar la tabla de hijos a una reserva + parchear children_offset/contador del nodo de escena (1 hook + RE por escena)"
+      ],
+      "caveat": "El param id halation_strength y el parche del gate cbz 0x03163cdc son INFERIDOS. El efecto solo se valida en camara (el emulador no modela Clarity/grano, imaging_colour.rs:136); solo la matematica de color (tinte Cb/Cr) se razona contra el modelo. | §9: no hay first-start.generated.json para este firmware; los locators nunca se corrieron. Es el camino mas costoso del set.",
+      "blocker": "Falta autorar la pasada CPU HAL(ctx) que tiñe el plano croma (par Cb/Cr PairLaw) ponderado por bloom ctx+0x2ea0, empaquetarla como region/trampolin en el hook verificado 0x03163c74/0x03163d80, hacer cache clean/flush del rango DRAM, parchear gate 0x03163cdc (INFERIDO) para bloom con Clarity OFF, definir develop-param halation_strength (id INFERIDO) y anadir item de menu | Recuperar el nodo de escena IMAGE QUALITY de xh2s-730 (VA, layout de filas, base menu_cursor) ejecutando el scene builder en emulador (§9); luego relocar tabla de hijos + parchear children_offset/contador. Via cara. Sin offsets en el doc."
+    },
+    {
+      "id": "false_color_osd",
+      "name": "False color IRE full-frame (OSD-SW)",
+      "status": "pending_re",
+      "stream": "stream_00",
+      "verified_level": "VERIFICADO por disasm (stream_00 base 0x1421000): FLUSH bank1 OSD0 0x1757d20 / OSD1 0x1757e00, SNAPSHOT ~0x1750560, COMMIT 0x1757f00, store 0x5de10 / load 0x5de38, image mirror 0x29b9320+bank*0x10f0; formato OSD ABGR8888 premultiplicado (body.json:16, raster.rs:325-335, alpha 255 = overlay opaco). INFERIDO/PENDIENTE: VA único del PRODUCTOR que llena el buffer OSD no fijado. || VERIFICADO como asset off-camera (tools/falsecolor-preview/ire_lut.py -> ire_lut.json + PNG): 13 bandas estilo cine (ref. ARRI), LUT 1024 entradas luma-10bit, variantes dura/suave, full-range y legal-range CV64..940. No es un parche de RAM.",
+      "menu": "False Color: On/Off (+ variante dura/suave, full/legal-range) — default Off | Alimenta la vía OSD-SW; no es item de menú propio",
+      "hook_points": [
+        "COMMIT 0x1757f00 (callback 1x/frame, display.rs:410-421)",
+        "FLUSH bank1 OSD0 0x1757d20 / OSD1(+0x1e4) 0x1757e00, selector banco w28 0x1757d0c",
+        "SNAPSHOT ~0x1750560 (lee OSD 0x50-0x84 y 0x1d8-0x1ec a shadow x21+0x8e8)",
+        "OSD grupo bank1 OSD0 +0x58 / OSD1 +0x1e4 (a+0x04 addr_low, a+0x14 stride 20b, a+0x10 ctrl)",
+        "compositor bank1 0xff9a0000 enables +0x08 bit20(OSD0)/bit16(OSD1)",
+        "store 0x5de10 / load 0x5de38, image 0x29b9320+bank*0x10f0 (getter 0x1751c6c)",
+        "LCD trasero 900x600 stride 3600B, buffer ~2.06 MiB",
+        "tools/falsecolor-preview/ire_lut.py (lista BANDS)",
+        "tools/falsecolor-preview/ire_lut.json"
+      ],
+      "caveat": "Commit 0x1757f00 sin xrefs bl: se invoca como callback nativo category2 1x/frame en back-porch (display.rs:410-421). Presupuesto full-res ~25ms vs 33.3ms a 30fps -> submuestreo 2x2/4x4 o media resolución. | Bandas (IRE): morado 0-2.5 / violeta 2.5-8 / azul 8-20 / cian 20-38 / verde 38-42 / gris 42-52 / rosa-piel 52-56 / gris 56-70 / rosa-claro 70-73 / gris-claro 73-90 / amarillo 90-95 / naranja 95-99 / rojo 99-100%+.",
+      "blocker": "Falta fijar a un VA único el productor del buffer OSD y construir harness Rust (composite_snapshot) + trampolín/payload que aplique la LUT cada frame; luego byte-flip de hook. Nada verificado contra el stream todavía, por tanto no 'active'. | Es asset listo fuera de cámara; para montarse en SD debe empaquetarse dentro del payload OSD-SW (feature false_color_osd_sw_ire, aún pending_re). No produce byte-flip por sí mismo."
+    },
+    {
+      "id": "false_color_hw_zebra",
+      "name": "False color por HW-zebra (hasta 4 zonas)",
+      "status": "pending_re",
+      "stream": "stream_00",
+      "verified_level": "VERIFICADO: mapa de registros del bloque zebra/highlight por plano picture (G+0x30 ctrl, G+0x38 range, G+0x3c/0x40 colores, enable +0x08 bits 12/8/4/0) contra framebuffer-xp5/src/lib.rs:153-178 y raster.rs:55-110. INFERIDO/NO LOCALIZADO: fórmula uwModeZebraLevel->min_y10/max_y10 y selección de los 2 colores (fluyen por gestor de propiedades por-ID, 0 xrefs directos).",
+      "menu": "False Color (modo HW-zonas): On/Off — default Off",
+      "hook_points": [
+        "G+0x30 ctrl = (pitch<<16)|mode",
+        "G+0x38 range = min_y10|(max_y10<<16)",
+        "G+0x3c/G+0x40 color1/color2 YCbCr10 (Cr10<<20)|(Cb10<<10)|Y10",
+        "enable reg +0x08 bits 12/8/4/0",
+        "image mirror 0x29b9320 + bank*0x10f0 (getter 0x1751c6c)",
+        "COMMIT bank1 0x1757f00 / bank0 0x1759300 (store helper 0x5de10)",
+        "UI_SETP_MOVIE_ZEBRA_SETTING 0x147656c, +level 0x1476578, setter 0x1472230",
+        "props eModeZebra 0x1bddf00 / uwModeZebraLevel 0x1bddf20"
+      ],
+      "caveat": "El COMMIT cruza color1/color2 (reg G+0x3c <= image G+0x40 y viceversa). Max ~4 zonas disjuntas por banco; no da escala IRE multibanda.",
+      "blocker": "Falta localizar la fórmula uwModeZebraLevel->min_y10/max_y10 y la selección de los 2 colores de reemplazo (gestor de propiedades por-ID, sin xrefs directos). Sin eso no hay offset ni byte-flip montable."
+    },
+    {
+      "id": "rec_4k_opengate",
+      "name": "4K open-gate 3:2",
+      "status": "pending_re",
+      "stream": "stream_01",
+      "verified_level": "INFERIDO (gate de software 'probable', doc lineas 16-24). Tablas de soporte VERIFICADAS: rejilla del scaler incluye 3840x2560 3:2 (stream_00 0x1f3f0b0, linea 14); lectura de area completa 6240x4160 ya corre (stream_01 0x37806b0, linea 11); still sizes L=6240x4160 (0x3745a40, linea 10); buffers 4K out 3840x2160 (0x3aee0f8, linea 12). La inferencia del gate: 3840x2560 aparece SOLO en la rejilla del scaler, no en modos ofrecidos (linea 22).",
+      "menu": "'4K Open-Gate (3:2)' en menu de resolucion/modo — default off/select",
+      "hook_points": [
+        "stream_00 0x1f3f0b0 (rejilla capacidad scaler, incluye 3840x2560)",
+        "stream_01 0x37806b0 (geometria lectura area completa 6240x4160)",
+        "stream_01 0x3745a40 (tamanos still L 6240x4160 3:2)",
+        "stream_01 0x3aee0f8 (buffers salida 4K 3840x2160)",
+        "stream_01 0x3a25d80 (drive/timing sensor, hasta 480000 mfps)",
+        "stream_01 0x3725340 (lista frame-rates)"
+      ],
+      "caveat": "El 'gate de software' es PROBABLE, no verificado. La ausencia de 3840x2560 en modos ofrecidos es evidencia inferencial, no prueba de que solo falte habilitarlo por software.",
+      "blocker": "No hay byte-flip verificado. Falta: (1) offset concreto de la tabla de modos donde insertar la entrada 4K 3:2, (2) perfil de codec para esa geometria, (3) confirmar throughput de ISP-resize y encoder a esa geometria/fps (doc linea 24). Sin eso no se puede empaquetar payload para la SD."
+    },
+    {
+      "id": "rec_120p_binning",
+      "name": "120p FOV completo (binning 2:1, mas blando)",
+      "status": "pending_re",
+      "stream": "stream_01",
+      "verified_level": "INFERIDO (doc lineas 41-44). Existe internamente una ruta de FOV completo por binning 2:1 (ventanas de 3120 columnas = 6240/2, mismo X) que daria 120p de angulo completo pero mas blando. Fuji no la expone como modo 120p. Es decision de producto, no imposibilidad fisica.",
+      "menu": "'120p FOV completo (binning, mas blando)' — default off/select",
+      "hook_points": [
+        "stream_01 0x37806b0 (tabla de ventanas por modo; ventanas de 3120 columnas = 6240/2)"
+      ],
+      "caveat": "La imagen resultante es MAS BLANDA que el 120p recorte 1.29x (es binning, no lectura plena). Distinto del hw_cap: esto SI seria fisicamente posible, es solo que no esta expuesto; pero sigue sin estar RE'd para montar.",
+      "blocker": "Falta RE del punto de seleccion: offsets concretos para mapear esa ventana de binning 3120-col como modo 120p ofrecido. Sin disasm del selector de modo para esta ruta no hay byte-flip ni payload empaquetable."
+    },
+    {
+      "id": "menu_architecture",
+      "name": "Integracion en menu Fujifilm (toggle on/off por feature)",
+      "status": "design_only",
+      "stream": [
+        "stream_00",
+        "stream_01"
+      ],
+      "verified_level": "INFERIDO/diseno: el doc lista 'item de menu' como tarea pendiente para ambas features (RE_GRAIN_HALATION.md:27, y selectores de intensidad via LUT), sin ningun VA/offset de menu citado. || VERIFICADO parcial (plumbing UI/propiedad): UI_SETP_MOVIE_ZEBRA_SETTING 0x147656c, +level 0x1476578, setter común 0x1472230; props eModeZebra 0x1bddf00 / uwModeZebraLevel 0x1bddf20 leídas por ID. INFERIDO: la integración de un item de menú nuevo y su cableado al hook por-frame no está diseñada. || VERIFICADO (disasm/volcado propio; §1-§5 todas marcadas VERIFICADO). Dispatch GET/SET, store, descriptor Setp y arbol UILIB confirmados. || VERIFICADO: 3396 ids decodificados via dispatcher debug cmp w0,#id (stream_00 ~0x146bxxx), cross-check exacto contra 8 anclas -> MATCH; Setp table 0x1ef1aa8 indexada id*8, record 0x10B, terminador value==0x0000ffff, display_order=valor*10; 18 setters reccfSetDevelopPara* @0x373ad90..0x373afe8 (base VA 0x2cca000). (RE_RECIPE_PARAMS.md:6-15,56-60)",
+      "menu": "Requisito transversal: exponer Halation (intensidad) y Grano selectivo (intensidad/size) como develop-params en el menu; selectores apoyados en el constructor de LUT recfClarityStill (plateau/rampa/pendiente) | False Color: On/Off (default Off) | N/A (es el mecanismo base). Garantiza que cada feature aparece on/off/lista en menus Fuji nativos y persiste como setting stock. | Este ES el mecanismo de menu/recipe: cualquier sim o param nuevo del mod se engancha aqui (descriptor + entrada en Setp table + setter). Requisito para que algo sea 'accesible desde el menu Fujifilm'.",
+      "hook_points": [
+        "constructor LUT recfClarityStill 0x030f2164 (reutilizable para selector de intensidad)",
+        "develop-param Clarity 0x0002101d como paralelo de referencia",
+        "UI_SETP_MOVIE_ZEBRA_SETTING 0x147656c",
+        "+level 0x1476578",
+        "setter común 0x1472230",
+        "eModeZebra 0x1bddf00 / uwModeZebraLevel 0x1bddf20",
+        "GET: thunk VA 0x14535ec -> 0x15f51bc -> dispatcher lectura 0x15c8db8; jump table computed-goto VA 0x1a6e698 (index id-1, cota id<=3432)",
+        "SET: thunk VA 0x14535c4 -> 0x15c8cb0 (resolve banco 0x1650818, validate 0x1453818) -> write core 0x150532c; jump table VA 0x1a6b0cc; notify 0x14f8b84",
+        "Store de valores VA 0x2944a80 (stride 0x12768 = 75624 B/banco; objeto notify 0x2944a88); sub-stride 0x290 multi-elemento",
+        "Descriptor enum Setp tabla VA 0x1ef1aa8 (0x10 B/registro, fin value==0x0000ffff; core Setp 0x1604da0); on/off = enum de 2 registros",
+        "Persistencia store de perfil: bloque settings 1892 (64 KB), defaults VA 0x1e32ad8, writer 0x17c0724, validator 0x17c0c6c, migracion boot 0x1604724, byte version offset 756",
+        "Menu = arbol UILIB; escenas nativas MENU_2CHOICES=625, MENU_3CHOICES=626; pools MSG_TITLE_*/ICO_MENU_* ~VA 0x19e7400",
+        "Setp table 0x1ef1aa8 (id*8); registros {u32 value, 0x7ffffffe, label, display_order}",
+        "id dispatcher debug ~0x146bxxx (stream_00), 3396 ids",
+        "18 setters reccfSetDevelopPara* @0x373ad90..0x373afe8 (s01, base 0x2cca000)",
+        "Job reccf job+0x200: +0x11 WB, +0x15 DR%(0x64/0xc8/0x190/0x320), +0x19 color/mono, +0x1d codigo film-sim",
+        "Params existentes documentados: GRAIN 262/GRAIN_SIZE 263, SHADOWING 265, BLUE_EFFECT 266, HIGHLIGHT 1720, SHADOW 1722, STILLCOLOR 1714, CLARITY 1541, etc. (cuerpos individuales NO desensamblados)"
+      ],
+      "caveat": "Ningun offset de menu esta documentado aqui; es requisito de arquitectura pendiente de RE aparte. | Las propiedades se leen por ID, no por global directo, por lo que no hay xref directo al valor. | §9: el loader FJMODP01 acepta cualquier direccion alineada no-stub sin comprobar que sea el constructor de menu; las anclas (GET 0x14535ec / SET 0x14535c4, strings, Setp) deben confirmarse contra los streams antes de fijar sitios de hook. Las cadenas BKUP_* (p.ej. 0x19d50f8) son nombres de debug, NO directorio de persistencia. | Doc es tabla maestra de referencia; rangos no vienen de la UI estandar salvo lo marcado I. Pares *_MOVIE comparten el mismo ptr de descriptor que su version foto -> rango/niveles identicos en video.",
+      "blocker": "No hay RE de la UI/menu en este doc (ningun offset de menu). Falta localizar la tabla de items de menu Fujifilm y los develop-param nuevos (halation_strength INFERIDO; grain por curva de LUT) para exponerlos | Requisito de arquitectura transversal: no hay item de menú ni hook por-frame construido; se apoya en el gestor de propiedades por-ID. Depende del payload OSD-SW; ningún byte-flip verificado contra el stream. | Es requisito de arquitectura transversal, no una feature montable por si misma. Sin byte-flip propio. | No es feature por si mismo: es el mecanismo. Offsets de job de params individuales (grain/color/sharp/NR/clarity/tone/mono/chrome) NO aislados (recuperable, no bloqueante). WB Kelvin y etiquetas DR Priority = INFERIDO."
+    },
+    {
+      "id": "af_levers_future",
+      "name": "Palancas AF exploratorias (umbral/hold/gating)",
+      "status": "design_only",
+      "stream": "stream_01",
+      "verified_level": "INFERIDO — RE_AF.md 'Donde actuaria un mod de AF': palancas plausibles a validar en camara. Punteros/campos mapeados (VERIFICADO el mapa, no el efecto): umbral de defocus = param 0x10ba1 (x100 vs |defocus|); contador de hold = ctx+0x3408 (1 byte); gating de estado ctx->[0x3468]+0x149a0 (==2). NO hay byte-flip definido ni efecto demostrado.",
+      "menu": "Sin diseno de menu; son solo puntos candidatos de RE, no features montadas.",
+      "hook_points": [
+        "param 0x10ba1 (umbral defocus)",
+        "ctx+0x3408 (contador descarte/hold)",
+        "ctx->[0x3468]+0x149a0 (estado AF, gated ==2)",
+        "dispatcher GET/SET por ID 0x14535ec / 0x14535c4",
+        "slot medicion ctx +0x2e (defocus s16, stride 0x2cc)"
+      ],
+      "caveat": "Puramente exploratorio: ningun metodo estatico ni el emulador prueban efecto AF. No inventar offsets de parche a partir de estos campos.",
+      "blocker": "Falta decidir y verificar byte-flips concretos (offsets de instruccion, no solo de campo), desensamblar el flujo y validar efecto en camara. Hoy no hay nada parcheable listo."
+    }
+  ],
+  "hw_caps": [
+    {
+      "id": "120fps_sin_recorte",
+      "name": "120fps sin recorte (resolucion plena)",
+      "status": "hw_cap",
+      "reason": "TOPE DE HARDWARE: el 120p a resolucion plena excede el techo de ancho de banda de lectura (~1.5 Gpix/s). 6.2K full-width @120p seria 2.63 Gpix/s (+100% sobre 6.2K60). Es imposibilidad fisica del readout, no un byte-flip ni un gate de software. NO MONTABLE.",
+      "verified_level": "VERIFICADO (doc lineas 26-44). Ventana activa alta-velocidad = 4824x2716, recorte 1.29x (6240/4824), en tabla de ventanas por modo stream_01 0x37806b0 (records 40B, 5o subrect). Consumidor 0x3296bd0 (stride 0x28, indice=w21); seleccion mode->0x3ad89d0[+4]->ventana; writer command-block sensor 0x343fd8c vuelca frame/line-length en +0x194/+0x198 desde estado de modo vivo 0x3022ebc. BW: 120p recorte 4824x2716x120=1.57 Gpix/s vs 6.2K60 6240x3512x60=1.32 Gpix/s; techo lectura ~1.5 Gpix/s."
+    },
+    {
+      "id": "false_color_ire_multibanda_hw_zebra",
+      "name": "False color IRE multibanda full-frame vía HW-zebra (espectro 8-13 colores)",
+      "status": "hw_cap",
+      "reason": "Tope de hardware: la composición opaca impide >1 banda de luma por plano. El espectro IRE completo exige la vía OSD-SW; no es alcanzable solo con el zebra HW.",
+      "verified_level": "VERIFICADO: composición OPACA de planos picture (orden 0..3, sobre-escritura a opacidad plena) en raster.rs:511-525 — apilar planos full-screen NO acumula bandas de luma; 1 plano full-screen = 1 banda."
+    },
+    {
+      "id": "halation_video",
+      "name": "Halation en video",
+      "status": "hw_cap",
+      "reason": "Tope de hardware: la cadena Clarity no existe en la ruta de video y no hay punto de enganche; NO montable",
+      "verified_level": "VERIFICADO (tope-HW): Clarity es solo-foto; no hay hook en la ruta de pelicula (recmv*); multi-pase a rate de grabacion no demostrado (RE_GRAIN_HALATION.md:29)."
+    },
+    {
+      "id": "grano_video",
+      "name": "Grano selectivo en video",
+      "status": "hw_cap",
+      "reason": "Tope de hardware: pasada CPU por-pixel a rate 4K/6K no cabe en presupuesto; NO montable",
+      "verified_level": "VERIFICADO (tope-HW): el grano no esta en la ruta de video; pase CPU por-pixel a 4K/6K no cabe (RE_GRAIN_HALATION.md:40)."
+    }
+  ],
+  "architecture": [
+    {
+      "id": "sd_card_build",
+      "name": "Arquitectura — hornear streams parcheados en imagen SD 7.30 (FJMODP01 + loader) y boot-validar",
+      "verified_level": "VERIFICADO (vehiculo) — FIX_SPEC_730.md 'Estado del vehiculo': boot 7.30 validado en openfugaku (Unicorn) con live-view Movie mode; loader SD-boot-v2 XP5 (sd-boot-v2-xp5-loader.generated.bin, 40888 B) + interprete FJMODP01 open source (repo justjake/fujimod). RE de los 2 fixes lista (byte-flips verificados); falta el paso de empaquetado/validacion de la tarjeta. DAT 7.30 FWUP0027.DAT (sha 87c566c1...b13f731b, 110,302,568 B) NO se toca.",
+      "blocker": "Pendiente (FIX_SPEC_730.md): 1) construir la tarjeta horneando stream_00_fixed.bin y stream_01_fixed.bin en la imagen 7.30 via interprete FJMODP01 + loader abiertos; 2) boot-validar la imagen PARCHEADA en openfugaku (confirmar que no rompe arranque); 3) prueba en camara real (riesgo de brick; unico modo de validar el efecto AF). El mod CINE cerrado (AF.part) NO se usa.",
+      "hook_points": [
+        "streams decodificados method4 (XOR 0xff + LZ)",
+        "stream_00 dat_off 0x300274 / VA 0x1421000",
+        "stream_01 dat_off 0x840274 / VA 0x2cca000",
+        "mapeo stream-decodificado -> archivos de tarjeta via FJMODP01"
+      ]
     }
   ]
 }
