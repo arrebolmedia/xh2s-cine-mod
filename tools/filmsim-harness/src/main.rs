@@ -283,6 +283,19 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
                         .with_lut(Some(push)),
                 )
             },
+            // Color Chrome STRONG (real, luma-only) + sat mas fuerte (1.70 est) + push.
+            {
+                let cc = color_chrome_words_strong();
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20);
+                let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
+                    .expect("el push cube debe decodificar");
+                (
+                    format!("{prefix}_provia_ccstrong_push_sat"),
+                    ColourPath::from_words(words_fn(&provia_sat_words(1.70)))
+                        .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0))
+                        .with_lut(Some(push)),
+                )
+            },
             (
                 format!("{prefix}_cc_skinwarm"),
                 ColourPath::from_words(words_fn(&cc_words(1.05, true))),
@@ -629,6 +642,25 @@ const COLOR_CHROME_FILM1: [u32; 42] = [
 fn color_chrome_words() -> BTreeMap<u64, u32> {
     COLOR_CHROME_FILM1
         .iter()
+        .enumerate()
+        .map(|(i, v)| (SELECTIVE_ENABLE + 4 * i as u64, *v))
+        .collect()
+}
+
+/// Color Chrome STRONG: el bloque trazado es Color Chrome weak (nodos familia 0 a escala 256) +
+/// FX Blue strong. Escalo los nodos Color Chrome 256->512 (la ley real weak->strong), via
+/// selective_round: primary[1] -229 (0x71b) -> -458 (0x636); secondary[0,1] 128,143 -> 256,286.
+/// Nodos Color Chrome = 0,3,4,5 => primary words 14,20,22,24 y secondary words 26,32,34,36.
+/// Sigue siendo luma-only; solo densifica mas los saturados.
+fn color_chrome_words_strong() -> BTreeMap<u64, u32> {
+    let mut arr = COLOR_CHROME_FILM1;
+    for &i in &[14usize, 20, 22, 24] {
+        arr[i] = 0x0636_0000; // primary[1] = -458 (strong)
+    }
+    for &i in &[26usize, 32, 34, 36] {
+        arr[i] = 0x011e_0100; // secondary[0,1] = 256, 286 (strong)
+    }
+    arr.iter()
         .enumerate()
         .map(|(i, v)| (SELECTIVE_ENABLE + 4 * i as u64, *v))
         .collect()
