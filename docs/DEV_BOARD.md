@@ -6,8 +6,11 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - **Fix 2 (timing 36→32 ms, stream_00):** 3 sitios, idénticos a 7.31.
   - file_off 0x2e11fc, 0x2e14a0: `15 94 91 52` → `15 a0 8f 52`
   - file_off 0x2e14c0: `00 94 91 52` → `00 a0 8f 52`
-- **Fix 1 (gate de descarte, stream_01):** el gate se movió vs 7.31 (era 0x77e504).
+- **Fix 1 (gate, stream_01):** el gate se movió vs 7.31 (era 0x77e504).
   - file_off 0x77e360 (VA 0x3448360): `e0 00 00 54` (`b.eq`) → `1f 20 03 d5` (`nop`)
+  - ⚠️ **CAVEAT (ver RE_AF):** vive en el handler de medición AF (msg 0x17dd). La polaridad del branch
+    **contradice** la etiqueta "no descartar": el NOP podría **forzar** la ruta de descarte. El efecto real
+    NO es demostrable estáticamente — **confirmar en cámara antes de shippear**. No afirmar que "mejora el AF".
 - Detalle y verificación byte a byte en [`../patches/FIX_SPEC_730.md`](../patches/FIX_SPEC_730.md).
 - **Pendiente:** hornear streams parcheados en imagen 7.30 vía FJMODP01 + loader SD-boot y
   boot-validar la imagen PARCHEADA (hasta ahora solo boot-validado el 7.30 **stock**).
@@ -22,7 +25,9 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - **Hook fps→SS: resuelto.** Enganche en 0x1654a10 (proveedor del target de SS); guardas MANUAL+FLICKERLESS off.
 - **Dispatch de ajustes: resuelto** (reusable para toda función de ajustes): jump tables por (id-1),
   GET 0x14535ec / SET 0x14535c4.
-- **Pendiente:** hook de display (toggle velocidad↔ángulo) — quedó stub, re-correr.
+- **Display (toggle velocidad↔ángulo):** readout es **table-driven** (arrays MOVIE SS @0x1f1b7d8). Superficie 1
+  (repunteo de strings) accionable ya pero ciega al fps; Superficie 2 (toggle correcto) necesita hallar el
+  consumidor en kernel/lazy-app (escaneo de cierre en curso). Ver RE_SHUTTER_ANGLE.
 
 ## 4. Modos de grabación (ver RE_RECORDING_MODES)
 - **4K open-gate:** probable **gate de software** (~30p). La lectura de área completa ya existe.
@@ -40,6 +45,12 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - Reservas: punto de registro INFERIDO; efecto solo validable en cámara; cache flush del rango DRAM.
 - Ambas en **video:** tope-HW (Clarity solo-foto; rate de grabación).
 
-## Pendientes de RE (volvieron stub, re-correr)
-- Re-mapa del subsistema **AF** (pistas previas: af_task_main 0x3447c48, AF context 0x4b13620).
-- Decodificar streams **kernel/lazy-app** (tablas de propiedades indexadas por ID).
+## RE resuelta (antes stub)
+- **AF:** mapeado (ver [`RE_AF.md`](RE_AF.md)) — af_task_main 0x3447c48, context 0x4b13620; + caveat de Fix1.
+- **Streams:** enumerados y decodificados todos (ver [`RE_STREAMS.md`](RE_STREAMS.md)) — 4 method4 + kernel + recursos.
+
+## Pendientes activos
+- **Consumidor del readout de shutter** (Superficie 2): escanear lazy-app (stream_02) y kernel — EN CURSO.
+- **Confirmar Fix1 en cámara** (su efecto AF es estáticamente incierto).
+- **Reescribir** verify_fix1.py/find_fix1.py contra 7.30 (están con offsets 7.31, stale).
+- **Tarjeta SD-boot:** hornear imagen 7.30 parcheada y boot-validarla (hasta ahora solo el 7.30 stock).

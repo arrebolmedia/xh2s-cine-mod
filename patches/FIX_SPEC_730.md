@@ -11,7 +11,13 @@ soportan 7.30). Solo los dos fixes de AF, sin nada de fujimodcine/CINE.
 
 > ⚠️ Lo que está verificado es la **codificación y ubicación** de los parches sobre 7.30.
 > El **efecto de AF** NO es validable en emulador (openfugaku no modela foco) ni quedó cerrado
-> en estático (ver caveats de Fix 2). Solo se prueba el arranque; el efecto real = cámara/Ghidra.
+> en estático. Solo se prueba el arranque; el efecto real = cámara/Ghidra.
+>
+> ⚠️⚠️ **CAVEAT FUERTE sobre Fix 1 (re-mapa de AF, ver docs/RE_AF.md):** el NOP vive en el handler de
+> medición AF (msg 0x17dd, VA 0x3448360). **La polaridad del `b.eq` contradice la etiqueta "no descartar":**
+> en este sitio, el NOP podría **forzar la ruta de descarte** (lo opuesto a lo que sugiere el nombre).
+> NO asumir que Fix 1 "mejora el AF" — eso sería atribución sin evidencia. Confirmar en cámara/Ghidra
+> antes de cualquier release.
 
 ---
 

@@ -43,7 +43,24 @@ de SS que luego `0x1643fbc` recorta y escribe):
   tabla poblada en runtime en `0x195ba70`/head `[0x195ba78]`, stride 0x28, centinela 0x7ffffffe).
   → para elegir el paso de SS, apoyarse en el clamp de `0x1643fbc` o leer la tabla en cámara.
 
-## Hook de display (velocidad↔ángulo) — PENDIENTE
-El frente de RE del formateador del readout de shutter (consumidor de la string "1/48",
-readout DOTLCD_SHUTTERSPEED 2746) volvió a quedar stub. Re-correr: localizar la función que formatea
-el texto del shutter en el HUD y el punto para sustituir por "180°".
+## Hook de display (velocidad↔ángulo) — el readout es TABLE-DRIVEN (VERIFICADO)
+- El readout de shutter **no** usa printf "1/%d": es **table-driven**. "1/48s" vive en VA **0x191bfb8**,
+  en un pool de strings ASCII de paso 8.
+- Dos arrays de descriptores de SS (registros de 0x60 B, string-ptr en +0x00 y +0x08):
+  - **PHOTO** @ VA 0x1f198f8 (73 regs; salta 1/48).
+  - **MOVIE/video** @ VA 0x1f1b7d8 (36 regs; SÍ incluye cine): 1/24s@0x1f1bad8, 1/48s@0x1f1bc58, 1/96s@0x1f1bdd8.
+    180° por fps: 1/50@0x1f1bcb8, 1/60@0x1f1bd18, 1/100@0x1f1be38, 1/120@0x1f1be98.
+- **Verificado-negativo:** ni el pool de strings (página 0x191b000) ni los arrays están referenciados por
+  ningún ADRP/puntero/MOV en los 4 streams method4 (OS/app/lazy-app/id1) → el consumidor/formateador se
+  alcanza por dispatch runtime y/o vive en el **KERNEL** (flash 0x60000) o en el **lazy-app**. (Escaneo de
+  cierre en curso ahora que ambos están decodificados — ver RE_STREAMS.)
+- Trampas descartadas (erudite drift): 0xcf7 **no** es clase de SS (es UI_SETP_COMM_FTP_PROXY_ADDRESS_7);
+  los strings "angle" son panorama (TURNING_ANGLE) y foco manual (MF_ANGLE_DEG). **No existe función nativa
+  de shutter angle en 7.30.**
+
+### Dos superficies de implementación
+- **Superficie 1 (accionable ya, nivel datos):** reapuntar los string-ptr (+0x00/+0x08) de los registros
+  MOVIE a strings de ángulo propios. Sirve como prueba visible persistente, pero es **ciega al fps**
+  (1/48→"180°" solo correcto a 23.98/24p) y cambia la lista del menú.
+- **Superficie 2 (toggle correcto por-fps):** interceptar el consumidor que lee el registro SS y emite la
+  cadena del DOTLCD, sustituyendo por `round(360*fps/denom)+°`. Falta resolver su VA (en kernel/lazy-app).
