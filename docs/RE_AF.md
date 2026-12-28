@@ -26,6 +26,21 @@ Interés central del mod ("CINE AF"). Todo en stream_01 (app, VA base 0x2cca000)
 - **Acción:** confirmar en cámara (o en Ghidra con más contexto) ANTES de shippear. No dar por bueno que
   Fix1 "mejora el AF" solo por el nombre — eso sería atribución sin evidencia.
 
+### Conflicto de polaridad con un reporte externo (DATO, no verificación)
+- **Fuente:** video de YouTube de `edvardrants`, "Fujifilm autofocus is getting fixed, but not by Fuji".
+  Es el relato de un creador sobre mods de terceros; **no es verificación nuestra** y no se toma como tal.
+- **Lo que describe el video, y cómo cuadra con nuestra RE:**
+  - *Fix2 (timing):* "la cámara manda el último comando a los 36 de 42 ms del frame; adelantarlo a 32 ms
+    hace que la respuesta entre en el frame; pasa de ~15 a 24 mediciones/s en 24fps." **Coincide exacto**
+    con nuestro Fix2 (`MOVZ #36000→#32000` en stream_00; 42 ms = 1/24 s). Corroboración limpia.
+  - *Fix1 (medición):* "la cámara ya TIENE la medición y la TIRA porque el lente se movió en ese frame;
+    el fix hace que **NO la tire**." Ubicación coincide con nuestro sitio (STATE==2 = lente en movimiento).
+- **EL CONFLICTO:** el video describe Fix1 como *evitar* el descarte, pero nuestra lectura estática dice que
+  el NOP en 0x3448360 **fuerza** la ruta de descarte (ver arriba). Una de dos: (a) nuestra polaridad está
+  invertida (mala lectura del destino del `b.eq` / layout del bloque), o (b) la narración del video
+  simplifica el flujo real. **Sin resolver**: exige trazar el flujo de control (desensamblado) y/o prueba
+  empírica en cámara. Hasta entonces, el efecto de Fix1 queda INCIERTO en ambas direcciones.
+
 ## Nota de herramientas
 - `tools/verify_fix1.py` y `tools/find_fix1.py` **reescritos para 7.30** (verificación de bytes, sin capstone): gate en file_off 0x77e360 (VA 0x3448360), ancla `mov x5,#0x2cc;mov w4,#2;mov w3,#0x800` única en 0x77e3b8, gate = ancla−0x58.
 
