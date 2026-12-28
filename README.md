@@ -23,6 +23,8 @@ Ver [`docs/DEV_BOARD.md`](docs/DEV_BOARD.md). Resumen:
 | Halation (foto) | imagen revelada | factible; reusa cadena Clarity; RE de hook en curso |
 | Grano selectivo (foto) | imagen revelada | factible con reservas; pasada SW nueva |
 | Halation / grano (video) | imagen revelada | tope-HW (Clarity solo-foto; rate de video) |
+| **Film sims propias** | imagen revelada | **RE resuelto**: datos por-etapa RIFP + banco de 8 LUTs 3D; prototipable en emulador |
+| **Color Chrome en video** | imagen revelada | **gate de software** (no tope-HW); vía de inyección por confirmar |
 
 ## Estructura
 - `patches/` — specs de parches de bytes (7.30, con 7.31 de referencia).

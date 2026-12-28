@@ -50,10 +50,53 @@ En 4K los frames se revelan por el **mismo** develop still RIFP (RAW develop inl
 :86), de modo que las etapas `selective_colour`/`extra_colour` (= color chrome) del still serían el mismo código
 que el emulador ya ejecuta para 4K. La factibilidad real en firmware la cierra el Frente B.
 
-## Representación/almacenamiento de las sims (Frente A) — RE EN CURSO
-Volvió stub en la 1ª pasada; re-corriendo con reintento robusto. (Cómo se define cada sim: tabla de parámetros
-por-sim vs LUT; enum/IDs; estructura de datos; formato exacto para una sim nueva.)
+## Representación/almacenamiento de las sims (Frente A — VERIFICADO)
+Una sim **no es un solo blob**: es un juego de datos por-etapa que el *packer* RIFP selecciona, más un código
+interno y su despacho. Tres capas:
 
-## Color Chrome en video (Frente B) — RE EN CURSO
-Volvió stub en la 1ª pasada; re-corriendo. (¿ColorChrome wired en la ruta de video o gate de UI? costo en 4K/6K;
-gate-SW vs tope-HW.)
+1. **Identidad / enum.** El valor de film sim es un byte con enum propio del firmware. Mapeo ID→nombre
+   (verificado en `fuji-ptp/src/backup/xt5.rs:328`): 1 PROVIA, 2 Astia, 4 Velvia, 6 Sepia, 9 Mono, 10/11/12
+   Mono+R/Ye/G, 13/14 PRO Neg Std/Hi, 15 Classic Chrome, 16 Classic Neg, 17 Nostalgic Neg, 18 ETERNA,
+   19 ETERNA BB, 21 ACROS, 22/23/24 ACROS+R/Ye/G, 25 REALA ACE. PTP `FilmSimulation=0xd001`, `…Tune=0xd002`.
+   Strings de recurso UI en stream_00 (`MSG_TITLE_FSGUIDANCE_*` ~0x5d65a0, `ICO_MENU_FILMNAMEBG_*` ~0x5e4a90).
+2. **Setter (trazado).** `reccfSetDevelopParaFilmSimulation` (stream_01 VA `0x31796d0`) lee el ajuste en
+   `[x20+0x395c]`, `cmp #0x16`, despacha por tabla de 23 halfwords en `0x373acb0`, y **solo escribe un código
+   interno** en la develop-job (`x19+0x200`, campos +0x15/+0x19/+0x1d/…). **Aquí no carga LUT ni matriz.**
+3. **Datos por-sim (aguas abajo).** El packer arma el bloque HW (0xf70 bytes) y lo escribe a los registros RIFP
+   (base `0xffd02000`), con offsets exactos en `imaging_colour.rs`:
+   - Matriz de color `0x4204` (9 coef 13-bit, unity 0x400).
+   - Matriz de croma/saturación `0x5234` (2×2 13-bit; CERO para monocromo).
+   - Bandas de luma `0x5258` (4 bounds 1B + 5 pares shift Q8 / gain Q8).
+   - Curvas tonales `0x4224/0x4264/0x42a4` (de una lista firmware de 34 curvas de 0x4c bytes).
+   - Switches `0x4200` / YC `0x5100`; YCbCr `0x5200`.
+   - **Banco de 8 LUTs 3D** 17³ en firmware VA `0x1d1dd88` (stride 0xb640); copia estática en SRAM `0xff960000`.
+
+### Cómo añadir una sim PROPIA
+- **Código/enum:** ID nuevo (hueco PTP, p.ej. 20 o >25) + entrada en la tabla de despacho `0x373acb0` + caso en
+  `0x31796d0` que escriba el código interno + strings UI.
+- **Datos de color** (lo que lee el packer, vía `imaging_colour.rs`): matriz de color + matriz de croma + bandas
+  de luma + una curva tonal. Opcional: selective-colour (`0xffd08100`) y/o un LUT 3D nuevo.
+- **MVP sin LUT:** matriz de croma + bandas de luma + curva tonal + matriz de color → el emulador reproduce el
+  *look* (error medio Y 1.6–2.6/255). **Validar en el emulador XP5 antes de tocar firmware.**
+- Pendiente para cierre total: (a) la rutina job-code→índice de tabla por-film, (b) el índice type→film del banco
+  de 8 LUTs, (c) la correspondencia del enum interno `[x20+0x395c]` (huecos idx 2/4/6) con los IDs PTP.
+
+## Color Chrome en video (Frente B — VERIFICADO) — VEREDICTO: gate de SOFTWARE
+- **Qué es:** parámetro escalar de 3 niveles (Off/Weak/Strong, PTP `0xd029`; Blue `0xd030`). En el pipeline se
+  realiza como etapa **selective_colour** (`0xffd08100`) / extra_colour (`0xffd07100` bit14) — una operación de
+  **punto por píxel** sobre el par 4:2:2 (baja la luma según la croma; croma sin cambio). **Barata, no espacial.**
+  Lo caro/espacial es el **grano**, no el color chrome.
+- **Por qué no está en video (gate de pipeline, no HW):** el único productor del parámetro (`0x3179358`) se
+  invoca **solo desde el camino still/RAW** (`reccfUsbRawGetDevelopParameter 0x3136528`, reccurfrm
+  `0x3137028/0x3137368`). La ruta de grabación de video (`recmvrReccRoute 0x3185f4c` → `0x318a3c8`: RECC_RESZ,
+  CREATE_VDC_IN_RAW, PPFP, IIFP) **no** llama a ese constructor; arma sus propios params + un **3D LUT**
+  (`recmvGet3DLUTParamWorkArea 0x373be60`). El ajuste se guarda como `BKUP_STILLCOLOR_CHROME` (solo foto).
+- **Sin tope de HW:** en 4K/6K el frame ya se revela por el **mismo RIFP** (`CREATE_VDC_IN_RAW`/`RECC_RESZ`); no
+  hay evidencia de límite de throughput contra la etapa de croma.
+- **Cómo habilitarlo (INFERIDO — verificar en banco):** en 4K/6K, extender el build de params de movie
+  (`0x318a3c8` PPFP/IIFP) para que lea el ajuste Color Chrome y emita los registros de selective_colour/
+  extra_colour como hace el still; **o** bakearlo en el 3D LUT de movie si su generador se amplía. En FHD (modos
+  YC) el frame llega al encoder ya como YC sin develop RIFP de color → requeriría enrutar por un paso develop/
+  3D-LUT YC (cambio mayor).
+- Reserva de rigor: verificado el gate de pipeline y que el operador es barato; la **vía concreta de inyección**
+  (y si el LUT de movie ya podría portar color chrome) es inferida.

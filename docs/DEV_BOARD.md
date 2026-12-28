@@ -46,6 +46,17 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - Reservas: punto de registro INFERIDO; efecto solo validable en cámara; cache flush del rango DRAM.
 - Ambas en **video:** tope-HW (Clarity solo-foto; rate de grabación).
 
+## 6. Film sims propias + Color Chrome en video (ver RE_FILMSIM) — RE RESUELTO
+- **Film sims (crear las nuestras):** una sim = enum/código (setter `0x31796d0`, despacho `0x373acb0`) + datos
+  por-etapa que el packer RIFP escribe a `0xffd02000` (matriz color `0x4204`, croma `0x5234`, luma bands `0x5258`,
+  curvas `0x4224/64/a4`) + opcional LUT 3D (banco de 8 en firmware `0x1d1dd88`). **Prototipable en el emulador**
+  (modelo de color puro `develop_422_line`); MVP = croma+bands+curva+matriz, error Y 1.6–2.6/255. Falta montar un
+  harness en Rust (no hay sub-comando para sim custom).
+- **Color Chrome en video:** **gate de software, NO tope-HW.** Es una op de punto barata (selective_colour
+  `0xffd08100`). Solo está cableado en still (`0x3179358` ← reccfUsbRaw/reccurfrm); la ruta de video
+  (`recmvrReccRoute 0x3185f4c`→`0x318a3c8`) usa su propio 3D LUT y no lo invoca. Habilitarlo en 4K/6K = extender
+  el build de params de movie o bakearlo en el LUT de movie (INFERIDO, verificar en banco).
+
 ## RE resuelta (antes stub)
 - **AF:** mapeado (ver [`RE_AF.md`](RE_AF.md)) — af_task_main 0x3447c48, context 0x4b13620; + caveat de Fix1.
 - **Streams:** enumerados y decodificados todos (ver [`RE_STREAMS.md`](RE_STREAMS.md)) — 4 method4 + kernel + recursos.
