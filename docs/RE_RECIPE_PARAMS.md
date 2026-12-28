@@ -41,11 +41,15 @@ Ningún rango viene de la UI estándar de Fuji salvo lo marcado **I**.
 | Color Space | COLOR_SPACE (260) | 2 | sRGB/AdobeRGB | — | ColorSpace `0x373af68` | — | V |
 | Tone Curve (control único) | — | **no existe** | — | — | — | — | V (negativo): la curva = par (Highlight,Shadow) |
 
-## Hallazgo clave para la sim propia
-**FILM_SIM (1677) tiene 2 ranuras RESERVADAS** (value `0x7ffffffe`, posiciones 7 y 20). ⇒ se puede **añadir nuestra sim
-rellenando una ranura existente**, SIN insertar fila nueva en la escena (la lista ya tiene huecos). Pasos: rellenar la
-ranura + entrada en el dispatch `0x373acb0` + caso en `0x31796d0` que escriba el código a **job+0x1d**. Esto **abarata**
-la vía "entrada nueva aditiva" (no hace falta relocar la tabla de hijos para el film-sim).
+## Registros reservados de FILM_SIM — interpretación PENDIENTE DE VERIFICAR
+El descriptor de FILM_SIM (1677) tiene **2 registros reservados** (value `0x7ffffffe`, posiciones 7 y 20). **Qué son NO
+está confirmado**; posibilidades: (a) placeholders para **futuras sims de Fuji** en la lista; (b) relacionados con el
+mecanismo de **Custom Settings C1–C7** del usuario; (c) realmente aprovechables para una sim nueva. **NO asumir** que se
+pueden "rellenar" para nuestra sim hasta verificarlo (suposición previa retirada).
+
+Distinto de los **Custom Settings C1–C7** ("Edit/Save Custom Setting"): ranuras que el usuario guarda de forma nativa
+(base-sim + params IQ), pero que **NO** pueden llevar una LUT 3D propia — solo params sobre una sim existente. ⇒ una sim
+con **LUT propia** requiere inyección a nivel de develop (no cabe en C1–C7). Verificación en curso.
 
 ## Estructura job `reccf` (base = job+0x200) — V parcial
 - **+0x11** = WB (±). **+0x15** = Dynamic Range % (0x64/0xc8/0x190/0x320). **+0x19** = flag color/mono.
