@@ -231,13 +231,12 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // Barrido SOLO de la fuerza de piel (de-rosa -> naranja, selectivo a piel).
         // mid_orange fijo (medias ya aprobadas), negros limpios, Color +4 de referencia.
         let base_mid = 0.045f64;
-        let sat4 = 1.48f64;
-        // skin_orange = fuerza de mezcla hacia el hue naranja (0 = nada, ~1.7 = giro pleno en
-        // la piel). La saturacion NO cambia (giro de hue con S,V fijos).
+        let skin3 = 0.3f64; // piel fijada: pull .3 (ganador)
+        // LUT completo (matriz skin-warm + curva CC + medias naranja + negros limpios +
+        // piel .3) a las sats de prueba: Color de Fuji +2 (1.24) y +4 (1.48).
         let cfgs = [
-            ("o03", LookCfg { skin_orange: 0.3, mid_orange: base_mid, color_sat: sat4 }),
-            ("o05", LookCfg { skin_orange: 0.5, mid_orange: base_mid, color_sat: sat4 }),
-            ("o07", LookCfg { skin_orange: 0.7, mid_orange: base_mid, color_sat: sat4 }),
+            ("full_sat2", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: 1.24 }),
+            ("full_sat4", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: 1.48 }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
