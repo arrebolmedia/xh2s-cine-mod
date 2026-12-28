@@ -291,7 +291,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
                     .expect("el push cube debe decodificar");
                 (
                     format!("{prefix}_provia_ccstrong_push_sat"),
-                    ColourPath::from_words(words_fn(&provia_sat_words(1.70)))
+                    ColourPath::from_words(words_fn(&provia_sat_words(2.0)))
                         .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0))
                         .with_lut(Some(push)),
                 )
