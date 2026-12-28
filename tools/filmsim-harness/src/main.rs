@@ -1051,8 +1051,8 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, sh
         let warm = ((c[0] - c[1].max(c[2])) / 0.03).clamp(0.0, 1.0);
         let t = dark_teal * wlo * blk * (1.0 - warm);
         c[0] -= t * 0.6;
-        c[1] += t * 0.1;
-        c[2] += t * 0.5;
+        c[1] += t * 0.3; // mas verde
+        c[2] += t * 0.4;
     }
     // piel -> naranja (selectiva: R dominante, con techo de croma para no tocar rojos saturados)
     let mx = c[0].max(c[1]).max(c[2]);
@@ -1079,7 +1079,7 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, sh
     let bamt = (blue_teal * bdom * (chroma2 / 0.08).clamp(0.0, 1.0)).clamp(0.0, 1.0);
     if bamt > 0.0 {
         let (h, s, v) = rgb_to_hsv(c);
-        let oriented = hsv_to_rgb(190.0, s, v);
+        let oriented = hsv_to_rgb(178.0, s, v); // mas verdoso (antes 190)
         for i in 0..3 {
             c[i] = c[i] * (1.0 - bamt) + oriented[i] * bamt;
         }
