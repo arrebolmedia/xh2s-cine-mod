@@ -236,27 +236,38 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // --- Grade estilo "Mad Max: Fury Road" (teal-orange terroso) con las 6 bandas:
         //     negro LIMPIO, sombras teal, luces/altas calidas (polvo), especulares domadas.
         //     mid_orange = 0 (las zonas hacen el color); piel bronce por skin_orange.
+        // DATA-DRIVEN: tints = (cast medido del frame Fury Road - cast de nuestro neutra) por
+        // banda, escalado por k. G NEGATIVO (ambar = R+,G-,B-). Altas comprimidas (gain<1) para
+        // el plano/neblina (ref: pct99=0.663). Negros levantados por neblina calida.
+        // delta medido: negro(0.044,-0.011,-0.058) sprof(0.053,-0.014,-0.066)
+        //   sombras(0.073,-0.020,-0.086) luces(0.145,-0.043,-0.161)
+        //   l.altas(0.199,-0.061,-0.209) especul(0.212,-0.066,-0.213)
+        // Firma MEDIDA de 2 frames (3.webp + desaturada). Negro NEUTRO (cast medido ~0).
+        // Sombras/medios calidos (R+,G-,B-). Altas calidas MODERADAS (ref1 calida, ref2 malva
+        // => punto medio). Compresion suave (gain<1) por el rolloff filmico. El teal de metal
+        // NO va aqui: lo pone el paso 6 (cool_teal), selectivo a pixeles frios.
         let fury = {
             let mut z = [NEUTRAL; 6];
-            z[0] = Zone { lift: -0.005, gain: 1.0, tint: [0.0, 0.0, 0.0] }; // negro: limpio, un pelin mas hondo
-            z[1] = Zone { lift: -0.010, gain: 0.95, tint: [-0.020, 0.006, 0.026] }; // s.profundas: teal + profundiza
-            z[2] = Zone { lift: 0.0, gain: 0.98, tint: [-0.012, 0.004, 0.016] }; // sombras: teal mas suave
-            z[3] = Zone { lift: 0.0, gain: 1.04, tint: [0.018, 0.004, -0.022] }; // luces: calido (polvo) + contraste
-            z[4] = Zone { lift: 0.0, gain: 1.03, tint: [0.015, 0.0, -0.020] }; // luces altas: calido
-            z[5] = Zone { lift: -0.015, gain: 0.95, tint: [0.008, 0.0, -0.008] }; // especulares: calido, domadas
+            z[0] = Zone { lift: 0.0, gain: 1.0, tint: [0.004, -0.002, -0.006] }; // negro: NEUTRO (medido)
+            z[1] = Zone { lift: 0.006, gain: 1.0, tint: [0.045, -0.012, -0.058] }; // s.profundas: calido leve
+            z[2] = Zone { lift: 0.0, gain: 1.0, tint: [0.098, -0.028, -0.110] }; // sombras: ambar
+            z[3] = Zone { lift: 0.0, gain: 1.0, tint: [0.150, -0.048, -0.140] }; // luces: ambar (pico)
+            z[4] = Zone { lift: 0.0, gain: 1.0, tint: [0.012, -0.004, -0.008] }; // l.altas: EN PAZ (manda escena)
+            z[5] = Zone { lift: 0.0, gain: 1.0, tint: [0.005, -0.002, -0.004] }; // especul: EN PAZ (manda escena)
             z
         };
-        let fury_fuerte = {
+        let fury_max = {
             let mut z = fury;
-            for zi in z.iter_mut() {
-                zi.tint = [zi.tint[0] * 1.6, zi.tint[1] * 1.6, zi.tint[2] * 1.6];
+            // mas ambar SOLO en sombras/medios; altas intactas
+            for i in 0..4 {
+                z[i].tint = [z[i].tint[0] * 1.25, z[i].tint[1] * 1.25, z[i].tint[2] * 1.25];
             }
             z
         };
         let cfgs = [
-            ("neutra", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, zones: [NEUTRAL; 6] }),
-            ("fury", LookCfg { skin_orange: 0.4, mid_orange: 0.0, color_sat: sat, zones: fury }),
-            ("fury_fuerte", LookCfg { skin_orange: 0.5, mid_orange: 0.0, color_sat: sat, zones: fury_fuerte }),
+            ("neutra", LookCfg { skin_orange: skin3, mid_orange: base_mid, color_sat: sat, cool_teal: 0.0, zones: [NEUTRAL; 6] }),
+            ("fury", LookCfg { skin_orange: 0.35, mid_orange: 0.0, color_sat: 1.2, cool_teal: 0.10, zones: fury }),
+            ("fury_max", LookCfg { skin_orange: 0.45, mid_orange: 0.0, color_sat: 1.35, cool_teal: 0.18, zones: fury_max }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
@@ -733,6 +744,7 @@ struct LookCfg {
     skin_orange: f64, // empuje de piel hacia naranja
     mid_orange: f64,  // sombras medias -> naranja (negros profundos limpios, sin tinte)
     color_sat: f64,   // multiplicador de croma sobre CC_BASE_CHROMA (= Color de Fuji)
+    cool_teal: f64,   // teal SELECTIVO en pixeles frios (B>R): metal/fierros, no la sombra calida
     zones: [Zone; 6], // grade por zona (negro..especulares); [NEUTRAL;6] = sin cambio
 }
 
@@ -860,9 +872,21 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
     }
     let ynew = yz * gain + lift; // luma reescalada/desplazada por zona
     let dl = ynew - yz; // delta de luma: mismo a los 3 canales => conserva color
+    // gate de luma: protege el NEGRO real (cast neutro, medido) de que el ambar de
+    // sombras le sangre; smoothstep 0.03..0.12 => tint=0 en los pixeles mas oscuros.
+    let gf = ((yz - 0.03) / 0.09).clamp(0.0, 1.0);
+    let gf = gf * gf * (3.0 - 2.0 * gf);
     for j in 0..3 {
-        c[j] += dl + tint[j];
+        c[j] += dl + tint[j] * gf;
     }
+    // 6) TEAL SELECTIVO en objetos frios (B>R): metal/fierros/tela fria -> complementario.
+    //    Gate SUAVE por "cuanto B supera a R" (sin umbral => sin bandeo). NO toca lo calido
+    //    (sombra/piel/roca, donde B<R => cool=0). Direccion medida: R-,G+,B+ ~(-2,+1,+1).
+    let cool = ((c[2] - c[0]) / 0.07).clamp(0.0, 1.0);
+    let t = k.cool_teal * cool;
+    c[0] -= t * 0.10;
+    c[1] += t * 0.05;
+    c[2] += t * 0.04;
     for ch in c.iter_mut() {
         *ch = ch.clamp(0.0, 1.0);
     }
