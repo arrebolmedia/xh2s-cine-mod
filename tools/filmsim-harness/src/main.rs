@@ -42,6 +42,9 @@ const LUMA_BANDS: u64 = 0x5258;
 /// VERIFICADO en imaging_colour.rs:1864).
 const BT601: [[i32; 3]; 3] = [[306, 601, 117], [-173, -339, 512], [512, -429, -83]];
 
+/// YCbCr->RGB (inverso BT.601 full range), unidad 0x400. Para decodificar el LUT 3D.
+const TO_RGB: [[i32; 3]; 3] = [[1024, 0, 1436], [1024, -352, -731], [1024, 1815, 0]];
+
 /// Exposición relativa del modelo de sensor X-T5 (1.0 = referencia).
 const EV: f64 = 1.0;
 /// Ancho máximo de salida (la foto se reescala para no generar PNG enormes).
@@ -49,6 +52,22 @@ const MAX_WIDTH: usize = 1024;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+
+    // Modo FIDELIDAD: revela un RAF real de Fujifilm X-Trans. `--raf <x.raf>`
+    // decodifica con decode_raf.py (libraw/rawpy) y lee el mosaico CRUDO;
+    // `--raf-buffer <x.rafmosaic>` lee un buffer ya decodificado (ver formato
+    // en decode_raf.py). Es un modo aparte del re-mosaico de una escena sRGB.
+    if let Some(raf) = arg_value(&args, "--raf") {
+        run_fidelity_from_raf(&PathBuf::from(raf), &args);
+        return;
+    }
+    if let Some(buf) = arg_value(&args, "--raf-buffer") {
+        let buf = PathBuf::from(buf);
+        let prefix = arg_value(&args, "--name").unwrap_or_else(|| file_stem_prefix(&buf));
+        run_fidelity(&buf, &prefix, &args);
+        return;
+    }
+
     let input = arg_value(&args, "--input").map(PathBuf::from).unwrap_or_else(default_scene);
     let out_dir = out_dir();
     std::fs::create_dir_all(&out_dir).expect("crear out/");
@@ -95,8 +114,7 @@ fn main() {
 
     // 4c) NUESTRA sim por LUT 3D teal-orange sobre la BASE -------------------
     let lut_bytes = teal_orange_lut_bytes();
-    let to_rgb = [[1024, 0, 1436], [1024, -352, -731], [1024, 1815, 0]]; // YCbCr->RGB (inv BT.601)
-    let lut = FilmLut::from_table_bytes(&lut_bytes, to_rgb, BT601)
+    let lut = FilmLut::from_table_bytes(&lut_bytes, TO_RGB, BT601)
         .expect("el LUT 3D propio debe decodificar (matrices != 0, nodos != 0)");
     let custom_lut = ColourPath::from_words(words_fn(&base_words)).with_lut(Some(lut));
 
@@ -113,6 +131,229 @@ fn main() {
         println!("           -> {}", file.display());
     }
     println!("\nOK: 3 PNG {width}x{lines} escritos en {}", out_dir.display());
+}
+
+// ---------------------------------------------------------------------------
+// Modo FIDELIDAD: revela un RAF real (mosaico X-Trans 14-bit directo)
+// ---------------------------------------------------------------------------
+//
+// CAMINO 1 (el que usa este modo): se construye `xtrans::Raw` DIRECTAMENTE desde
+// el mosaico crudo del RAF (`raw.raw_image_visible`), sin re-mosaicar ningún RGB
+// cocido. El demosaico (nearest X-Trans) y el revelado los hace el emulador con
+// `develop_422_line` + `ColourPath`, igual que el modo de escena. Lo ÚNICO que
+// cambia es la tabla de niveles lineales: en vez de invertir una `Response`
+// sintética (`colour::linear_levels`), se construye desde el black/white/WB
+// REALES del RAF (ver `raf_levels`). Es necesario y fiel: las muestras del RAF
+// son datos reales del sensor con su propio negro, saturación y balance.
+
+/// Cabecera del buffer .rafmosaic (ver decode_raf.py). Todo little-endian.
+struct RafMosaic {
+    width: usize,
+    height: usize,
+    phase: (usize, usize),
+    black: u32,
+    white: u32,
+    wb: [f64; 3],
+    suggested_ev: f64,
+    /// Orientación dcraw/libraw (0,3,5,6). Se aplica al RGB revelado.
+    flip: u32,
+    /// width*height muestras del mosaico, 16-bit LE (fila por fila).
+    samples: Vec<u8>,
+}
+
+/// Decodifica el RAF invocando decode_raf.py (python3 -I) a un buffer temporal
+/// y luego revela ese buffer. El RAF es un dato NO confiable: se pasa como
+/// argumento, nunca se ejecuta un intérprete desde su directorio.
+fn run_fidelity_from_raf(raf: &PathBuf, args: &[String]) {
+    let out_dir = out_dir();
+    std::fs::create_dir_all(&out_dir).expect("crear out/");
+    // Prefijo de salida: --name, o el nombre base del RAF saneado.
+    let prefix = arg_value(args, "--name").unwrap_or_else(|| file_stem_prefix(raf));
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("decode_raf.py");
+    let buffer = out_dir.join(format!(".{prefix}_mosaic.bin"));
+    let python = std::env::var("PYTHON").unwrap_or_else(|_| "python3".to_string());
+    println!("Decodificando RAF con {}: {}", script.display(), raf.display());
+    let status = std::process::Command::new(&python)
+        .arg("-I")
+        .arg(&script)
+        .arg(raf)
+        .arg(&buffer)
+        .status();
+    match status {
+        Ok(s) if s.success() => {}
+        Ok(s) => {
+            eprintln!("ERROR: decode_raf.py salió con {s}. ¿rawpy instalado? \
+                       (pip install rawpy numpy)");
+            std::process::exit(3);
+        }
+        Err(e) => {
+            eprintln!("ERROR invocando '{python}' decode_raf.py: {e}\n\
+                       Instala rawpy/numpy o decodifica a mano y usa --raf-buffer.");
+            std::process::exit(3);
+        }
+    }
+    run_fidelity(&buffer, &prefix, args);
+}
+
+/// Revela un buffer .rafmosaic ya decodificado por los 3 sims (base/custom).
+/// `prefix` es el nombre de los PNG: `<prefix>_base.png`, etc.
+fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
+    let out_dir = out_dir();
+    std::fs::create_dir_all(&out_dir).expect("crear out/");
+    let m = read_raf_mosaic(buffer).unwrap_or_else(|e| {
+        eprintln!("ERROR leyendo el buffer .rafmosaic '{}': {e}", buffer.display());
+        std::process::exit(3);
+    });
+    let (width, lines) = (m.width, m.height);
+    let ev = arg_value(args, "--ev").and_then(|s| s.parse::<f64>().ok()).unwrap_or(m.suggested_ev);
+    println!(
+        "RAF mosaico: {width}x{lines} fase=({},{}) black={} white={} wb=({:.4},{:.4},{:.4}) ev={ev:.3} flip={}",
+        m.phase.0, m.phase.1, m.black, m.white, m.wb[0], m.wb[1], m.wb[2], m.flip
+    );
+
+    // RAW X-Trans directo del mosaico del RAF (sin re-mosaico).
+    let pitch = 2 * width;
+    let raw = xtrans::Raw::new(&m.samples, pitch, width, lines, m.phase, xtrans::Cfa::XTrans)
+        .expect("el RAW X-Trans del RAF debe ser desarrollable");
+    // Tabla de niveles lineales 14-bit construida desde black/white/WB del RAF.
+    let levels = raf_levels(m.black, m.white, m.wb, ev);
+
+    let base = ColourPath::from_words(words_fn(&provia_template_words()));
+    let custom_sat_curve = ColourPath::from_words(words_fn(&custom_sat_curve_words()));
+    let lut_bytes = teal_orange_lut_bytes();
+    let lut = FilmLut::from_table_bytes(&lut_bytes, TO_RGB, BT601)
+        .expect("el LUT 3D propio debe decodificar");
+    let custom_lut = ColourPath::from_words(words_fn(&provia_template_words())).with_lut(Some(lut));
+
+    for (suffix, path) in [
+        ("base", &base),
+        ("custom_sat_curve", &custom_sat_curve),
+        ("custom_lut", &custom_lut),
+    ] {
+        let full = render_rgb(&raw, path, &levels, width, lines);
+        // Orientación (flip de la cámara) sobre el RGB revelado, luego preview.
+        let (oriented, ow0, oh0) = apply_flip(&full, width, lines, m.flip);
+        let (small, ow, oh) = downscale_rgb(&oriented, ow0, oh0, MAX_WIDTH);
+        let file = out_dir.join(format!("{prefix}_{suffix}.png"));
+        write_png(&file, ow, oh, &small).expect("escribir PNG");
+        println!("[{prefix}_{suffix}] stages: {}", path.describe());
+        println!("           -> {} ({ow}x{oh})", file.display());
+    }
+    println!("\nOK (FIDELIDAD): 3 PNG '{prefix}_*' escritos en {}", out_dir.display());
+}
+
+/// Nombre base del RAF saneado a `[a-z0-9_]` para usarlo como prefijo de salida.
+fn file_stem_prefix(path: &PathBuf) -> String {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("raf");
+    let s: String = stem
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .collect();
+    if s.is_empty() { "raf".to_string() } else { s }
+}
+
+/// Aplica la orientación dcraw/libraw `flip` al RGB8 revelado (en orientación de
+/// sensor, w x h). Devuelve (bytes, w', h'). Valores de cámara: 0 (nada), 3
+/// (180°), 5 y 6 (los dos retratos 90°). El mapeo de `flip=5` se VERIFICÓ
+/// visualmente contra el retrato (sale vertical y DERECHO); `flip=6` es su
+/// complementario y `flip=3` el giro de 180° (INFERIDO de la simetría dcraw).
+/// Un valor desconocido se deja sin tocar.
+fn apply_flip(rgb: &[u8], w: usize, h: usize, flip: u32) -> (Vec<u8>, usize, usize) {
+    // Mapeo destino(dx,dy) <- fuente(sx,sy). Para los giros 90° las dims se
+    // transponen: ow=h, oh=w.
+    let (ow, oh): (usize, usize) = match flip {
+        5 | 6 => (h, w),
+        _ => (w, h),
+    };
+    let dest = |sx: usize, sy: usize| -> (usize, usize) {
+        match flip {
+            3 => (w - 1 - sx, h - 1 - sy),      // 180°
+            5 => (sy, w - 1 - sx),              // transpone + voltea vertical (VERIFICADO)
+            6 => (h - 1 - sy, sx),              // complementario de 5
+            _ => (sx, sy),                      // 0 u otro: identidad
+        }
+    };
+    if flip != 3 && flip != 5 && flip != 6 {
+        return (rgb.to_vec(), w, h);
+    }
+    let mut out = vec![0u8; ow * oh * 3];
+    for sy in 0..h {
+        for sx in 0..w {
+            let (dx, dy) = dest(sx, sy);
+            let s = (sy * w + sx) * 3;
+            let d = (dy * ow + dx) * 3;
+            out[d..d + 3].copy_from_slice(&rgb[s..s + 3]);
+        }
+    }
+    (out, ow, oh)
+}
+
+/// Parsea la cabecera + muestras del buffer .rafmosaic.
+fn read_raf_mosaic(path: &PathBuf) -> Result<RafMosaic, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    if bytes.len() < 52 || &bytes[0..4] != b"RAFM" {
+        return Err("magic 'RAFM' ausente o buffer demasiado corto".into());
+    }
+    let u32_at = |o: usize| u32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]);
+    let f32_at = |o: usize| f32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]);
+    let version = u32_at(4);
+    if version != 2 {
+        return Err(format!("versión {version} de .rafmosaic no soportada (espero 2)"));
+    }
+    let width = u32_at(8) as usize;
+    let height = u32_at(12) as usize;
+    let phase = (u32_at(16) as usize, u32_at(20) as usize);
+    let black = u32_at(24);
+    let white = u32_at(28);
+    let wb = [f32_at(32) as f64, f32_at(36) as f64, f32_at(40) as f64];
+    let suggested_ev = f32_at(44) as f64;
+    let flip = u32_at(48);
+    const HDR: usize = 52;
+    let need = width.checked_mul(height).and_then(|p| p.checked_mul(2)).ok_or("tamaño inválido")?;
+    let samples = bytes.get(HDR..HDR + need).ok_or("payload de muestras incompleto")?.to_vec();
+    if white <= black {
+        return Err(format!("white({white}) <= black({black})"));
+    }
+    Ok(RafMosaic { width, height, phase, black, white, wb, suggested_ev, flip, samples })
+}
+
+/// Tabla de niveles lineales 14-bit por muestra y canal, construida desde los
+/// datos REALES del RAF: resta el negro, escala a [0,1] por el rango
+/// black..white, aplica el balance de blancos (verde=referencia) y la
+/// exposición `ev`, y clampa a [0,FULL]. La salida es LINEAL: el `ColourPath`
+/// aplica después la curva sRGB y la matriz YCbCr (ver imaging_colour.rs:2081).
+fn raf_levels(black: u32, white: u32, wb: [f64; 3], ev: f64) -> [Vec<u16>; 3] {
+    const FULL: f64 = 16383.0; // 0x3fff, == imaging_colour::FULL (VERIFICADO)
+    let denom = (white - black) as f64;
+    std::array::from_fn(|c| {
+        (0..=u16::MAX)
+            .map(|s| {
+                let n = ((f64::from(s) - f64::from(black)) / denom).max(0.0);
+                let lin = (ev * wb[c] * n).clamp(0.0, 1.0);
+                (lin * FULL).round() as u16
+            })
+            .collect()
+    })
+}
+
+/// Reescala RGB8 (nearest) para que el ancho sea <= `max_w`. Devuelve (bytes, w, h).
+fn downscale_rgb(rgb: &[u8], w: usize, h: usize, max_w: usize) -> (Vec<u8>, usize, usize) {
+    if w <= max_w {
+        return (rgb.to_vec(), w, h);
+    }
+    let scale = max_w as f64 / w as f64;
+    let (tw, th) = (max_w, ((h as f64 * scale) as usize).max(1));
+    let mut out = vec![0u8; tw * th * 3];
+    for y in 0..th {
+        let sy = (y * h) / th;
+        for x in 0..tw {
+            let sx = (x * w) / tw;
+            let s = (sy * w + sx) * 3;
+            let d = (y * tw + x) * 3;
+            out[d..d + 3].copy_from_slice(&rgb[s..s + 3]);
+        }
+    }
+    (out, tw, th)
 }
 
 // ---------------------------------------------------------------------------

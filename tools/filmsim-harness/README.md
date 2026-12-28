@@ -55,6 +55,71 @@ cargo run --release -- --input /ruta/a/tu/foto.png
 - Se reescala a ≤ 1024 px de ancho y se recorta a múltiplo de 6 (tile X-Trans).
 - Entrada: **PNG 8-bit** (RGB/RGBA/gris). Para JPG, conviértelo a PNG antes.
 
+## Modo FIDELIDAD: revelar un RAF real (X-Trans 14-bit)
+
+Además del re-mosaico de una escena sRGB, el harness revela un **RAF real** de
+Fujifilm (X-Trans): el antes/después de color sale del **mosaico CRUDO del
+sensor**, no de un JPG re-mosaicado.
+
+```bash
+# Decodifica el RAF (rawpy/libraw) y revela los 3 sims:
+cargo run --release -- --raf /ruta/al/archivo.raf
+# Nombre de salida explícito (p.ej. el retrato):
+cargo run --release -- --raf /ruta/retrato.raf --name portrait
+# Exposición manual (por defecto: auto-exposición sugerida por el decodificador):
+cargo run --release -- --raf /ruta/al/archivo.raf --ev 2.0
+# Revelar un buffer ya decodificado (sin volver a llamar a Python):
+cargo run --release -- --raf-buffer out/.portrait_mosaic.bin --name portrait
+```
+
+Salidas: `out/<nombre>_base.png` (PROVIA), `out/<nombre>_custom_sat_curve.png`
+y `out/<nombre>_custom_lut.png`. `<nombre>` es `--name`, o el nombre del RAF
+saneado. Se hace *preview* a ≤ 1024 px por el lado mayor.
+
+### Requisito: rawpy (libraw)
+
+```bash
+pip install rawpy numpy
+```
+
+El decodificador es `decode_raf.py` (en esta carpeta). El harness lo invoca con
+`python3 -I` (el RAF es dato **no confiable**: se pasa como argumento). Puedes
+fijar el intérprete con la variable de entorno `PYTHON`.
+
+### Camino usado: 1) MOSAICO REAL → develop del emulador
+
+Se construye `xtrans::Raw` **directamente** desde `raw.raw_image_visible` (el
+mosaico de 14 bits), con la **fase** del CFA X-Trans autodetectada contra el
+`XTRANS` del emulador, y se revela con el MISMO `colour::develop_422_line` +
+`ColourPath` que el modo de escena. Lo único distinto es la **tabla de niveles
+lineales**: en vez de invertir una `Response` sintética, se construye desde el
+`black_level`/`white_level`/`camera_whitebalance` **reales** del RAF
+(`raf_levels` en `src/main.rs`): resta el negro, escala por el rango, aplica el
+WB *as-shot* (verde de referencia) y la exposición, y clampa a 14 bits. La
+salida es LINEAL; el `ColourPath` aplica después la curva sRGB y la matriz
+YCbCr. Esto es necesario y fiel: las muestras del RAF son datos reales con su
+propio negro, saturación y balance — no un re-mosaico de un RGB cocido.
+
+> Existe un **camino 2** (fallback) documentado en la consigna: decodificar el
+> RAF con rawpy a RGB lineal de 16-bit (gamma 1,1, `no_auto_bright`, WB de
+> cámara) y re-mosaicarlo por el mismo camino que el modo de escena. No hizo
+> falta: el camino 1 dio color y piel correctos en los RAF probados (retrato,
+> dos exteriores y un bodegón de jardín, todos X-H2S). El camino 2 sólo
+> convendría si un RAF usara una orientación X-Trans que la fase no alinea.
+
+### Orientación
+
+La orientación (`flip` de libraw/dcraw) se aplica al **RGB revelado**, no al
+mosaico (rotar el mosaico rompería el CFA). `flip=5` (retrato vertical) se
+verificó visualmente (sale derecho); `flip=0/3/6` por simetría.
+
+### Formato del buffer `.rafmosaic`
+
+Lo define `decode_raf.py` (cabecera de 52 bytes little-endian: magic `RAFM`,
+versión 2, `width`, `height`, `phase`, `black`, `white`, `wb[3]` f32,
+`suggested_ev` f32, `flip`; luego `width*height` muestras u16 LE). El harness lo
+lee en `read_raf_mosaic`.
+
 ## Cómo se define "nuestra sim" (dónde iterar)
 
 Todo vive en `src/main.rs`:
