@@ -64,6 +64,7 @@ de LUT en el banco de RAM.
   (gate "solo altas/medios") = molde de la LUT de 256 B de `recfClarityStill`.
 - Reservas: punto de registro INFERIDO; efecto solo validable en cámara; cache flush del rango DRAM.
 - Ambas en **video:** tope-HW (Clarity solo-foto; rate de grabación).
+- **DECISIÓN (Tony):** grano y halation = **solo foto**. No se persigue video (es tope-HW); no se fuerza.
 
 ## 6. Film sims propias + Color Chrome en video (ver RE_FILMSIM) — RE RESUELTO
 - **Film sims (crear las nuestras):** una sim = enum/código (setter `0x31796d0`, despacho `0x373acb0`) + datos
@@ -75,6 +76,11 @@ de LUT en el banco de RAM.
   `0xffd08100`). Solo está cableado en still (`0x3179358` ← reccfUsbRaw/reccurfrm); la ruta de video
   (`recmvrReccRoute 0x3185f4c`→`0x318a3c8`) usa su propio 3D LUT y no lo invoca. Habilitarlo en 4K/6K = extender
   el build de params de movie o bakearlo en el LUT de movie (INFERIDO, verificar en banco).
+- **DECISIÓN (Tony): Color Chrome en VIDEO es el objetivo de desarrollo.** Es gate de software, no tope-HW.
+  Dos vías candidatas a cerrar por RE: (a) extender el build de params de movie `0x318a3c8` (PPFP/IIFP) para
+  emitir los registros `selective_colour`/`extra_colour` como en still; (b) bakearlo en el 3D LUT de movie.
+  Prototipable como op de color en el harness; la inyección en firmware requiere RE (Ghidra). En FHD (modos YC)
+  sin develop RIFP de color sería cambio mayor.
 
 ## 7. S-curve focus pull (cinematic) — DEFAULT del mod · DISEÑO LISTO, parche pendiente de RE
 - **Qué es:** perfil de velocidad de enfoque tipo *focus pull* cinematográfico — slew rápido con ease-in y

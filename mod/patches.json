@@ -167,7 +167,8 @@
         "PTP Color Chrome 0xd029, Blue 0xd030; ajuste guardado BKUP_STILLCOLOR_CHROME (solo foto)"
       ],
       "caveat": "NO es hw_cap: el doc afirma explicitamente 'Sin tope de HW'. Lo verificado es el gate de pipeline y que el operador es barato; la via de inyeccion es inferida.",
-      "blocker": "Via de inyeccion solo INFERIDA (verificar en banco): extender build de params movie 0x318a3c8 (PPFP/IIFP) para leer el ajuste y emitir registros selective_colour/extra_colour como el still, o bakearlo en el 3D LUT de movie. FHD (modos YC) sin develop RIFP de color -> cambio mayor. Sin offsets de parche."
+      "blocker": "Via de inyeccion solo INFERIDA (verificar en banco): extender build de params movie 0x318a3c8 (PPFP/IIFP) para leer el ajuste y emitir registros selective_colour/extra_colour como el still, o bakearlo en el 3D LUT de movie. FHD (modos YC) sin develop RIFP de color -> cambio mayor. Sin offsets de parche.",
+      "decision": "DEV TARGET (Tony): desarrollar Color Chrome para VIDEO. Es gate de software (op de punto selective_colour), no tope-HW."
     },
     {
       "id": "grano_selectivo_foto",
@@ -194,7 +195,8 @@
         "RIFP base 0xffd02000; requiere cache clean/flush DRAM"
       ],
       "caveat": "El punto exacto de registro del post-step es INFERIDO (el modelo copiado si esta verificado). No existe primitiva de ruido en el develop (solo low-pass de luma); hay que autorar la textura. Efecto solo validable en camara. Desactivar grano HW requiere reccfSetDevelopParaGrainEffect, cuyo literal 0x373ae20 es STRING del nombre del simbolo, NO el cuerpo de funcion (sin offset de parche real). | Ninguna cifra de byte-flip en el doc; es el plan de reuso/extension del control stock. | No se puede agregar etapa metiendo una fila en recbf (solo crea etiqueta de profiling, 0 construcciones del literal 0x06010600, sin switch code->funcptr).",
-      "blocker": "Falta autorar un tile de ruido blue-noise int8 media cero 128x128 (16KB), autorar la curva amplitud-vs-luma (molde LUT 256B de recfClarityStill), empaquetar la pasada CPU recfGrainStill (solo plano Y 8-bit) como post-step/trampolin, desactivar el grano HW de fabrica, cache clean/flush y anadir item de menu | Localizar el id Setp destino de GRAIN EFFECT, repuntar sus GET/SET (jump-table) al trampolin, y disasm de sus valores. El doc no da id ni offsets concretos. Es la via barata (reusa control stock) pero falta el RE puntual. | Requisito de arquitectura habilitante para halation y grano: falta empaquetar el trampolin en 0x03163c74/0x03163d80 y la rutina de cache clean/flush del rango DRAM antes de que la siguiente etapa HW lo lea; ningun payload empaquetado todavia"
+      "blocker": "Falta autorar un tile de ruido blue-noise int8 media cero 128x128 (16KB), autorar la curva amplitud-vs-luma (molde LUT 256B de recfClarityStill), empaquetar la pasada CPU recfGrainStill (solo plano Y 8-bit) como post-step/trampolin, desactivar el grano HW de fabrica, cache clean/flush y anadir item de menu | Localizar el id Setp destino de GRAIN EFFECT, repuntar sus GET/SET (jump-table) al trampolin, y disasm de sus valores. El doc no da id ni offsets concretos. Es la via barata (reusa control stock) pero falta el RE puntual. | Requisito de arquitectura habilitante para halation y grano: falta empaquetar el trampolin en 0x03163c74/0x03163d80 y la rutina de cache clean/flush del rango DRAM antes de que la siguiente etapa HW lo lea; ningun payload empaquetado todavia",
+      "decision": "SOLO FOTO (Tony): no se persigue en video (video = tope-HW segun RE)."
     },
     {
       "id": "halation_foto",
@@ -218,7 +220,8 @@
         "Via cara: relocar la tabla de hijos a una reserva + parchear children_offset/contador del nodo de escena (1 hook + RE por escena)"
       ],
       "caveat": "El param id halation_strength y el parche del gate cbz 0x03163cdc son INFERIDOS. El efecto solo se valida en camara (el emulador no modela Clarity/grano, imaging_colour.rs:136); solo la matematica de color (tinte Cb/Cr) se razona contra el modelo. | §9: no hay first-start.generated.json para este firmware; los locators nunca se corrieron. Es el camino mas costoso del set.",
-      "blocker": "Falta autorar la pasada CPU HAL(ctx) que tiñe el plano croma (par Cb/Cr PairLaw) ponderado por bloom ctx+0x2ea0, empaquetarla como region/trampolin en el hook verificado 0x03163c74/0x03163d80, hacer cache clean/flush del rango DRAM, parchear gate 0x03163cdc (INFERIDO) para bloom con Clarity OFF, definir develop-param halation_strength (id INFERIDO) y anadir item de menu | Recuperar el nodo de escena IMAGE QUALITY de xh2s-730 (VA, layout de filas, base menu_cursor) ejecutando el scene builder en emulador (§9); luego relocar tabla de hijos + parchear children_offset/contador. Via cara. Sin offsets en el doc."
+      "blocker": "Falta autorar la pasada CPU HAL(ctx) que tiñe el plano croma (par Cb/Cr PairLaw) ponderado por bloom ctx+0x2ea0, empaquetarla como region/trampolin en el hook verificado 0x03163c74/0x03163d80, hacer cache clean/flush del rango DRAM, parchear gate 0x03163cdc (INFERIDO) para bloom con Clarity OFF, definir develop-param halation_strength (id INFERIDO) y anadir item de menu | Recuperar el nodo de escena IMAGE QUALITY de xh2s-730 (VA, layout de filas, base menu_cursor) ejecutando el scene builder en emulador (§9); luego relocar tabla de hijos + parchear children_offset/contador. Via cara. Sin offsets en el doc.",
+      "decision": "SOLO FOTO (Tony): no se persigue en video (video = tope-HW segun RE)."
     },
     {
       "id": "false_color_osd",
@@ -362,14 +365,16 @@
       "name": "Halation en video",
       "status": "hw_cap",
       "reason": "Tope de hardware: la cadena Clarity no existe en la ruta de video y no hay punto de enganche; NO montable",
-      "verified_level": "VERIFICADO (tope-HW): Clarity es solo-foto; no hay hook en la ruta de pelicula (recmv*); multi-pase a rate de grabacion no demostrado (RE_GRAIN_HALATION.md:29)."
+      "verified_level": "VERIFICADO (tope-HW): Clarity es solo-foto; no hay hook en la ruta de pelicula (recmv*); multi-pase a rate de grabacion no demostrado (RE_GRAIN_HALATION.md:29).",
+      "decision": "Fuera de alcance por decision (Tony): grano/halation solo foto."
     },
     {
       "id": "grano_video",
       "name": "Grano selectivo en video",
       "status": "hw_cap",
       "reason": "Tope de hardware: pasada CPU por-pixel a rate 4K/6K no cabe en presupuesto; NO montable",
-      "verified_level": "VERIFICADO (tope-HW): el grano no esta en la ruta de video; pase CPU por-pixel a 4K/6K no cabe (RE_GRAIN_HALATION.md:40)."
+      "verified_level": "VERIFICADO (tope-HW): el grano no esta en la ruta de video; pase CPU por-pixel a 4K/6K no cabe (RE_GRAIN_HALATION.md:40).",
+      "decision": "Fuera de alcance por decision (Tony): grano/halation solo foto."
     }
   ],
   "architecture": [
