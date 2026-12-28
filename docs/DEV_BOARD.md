@@ -82,6 +82,9 @@ de LUT en el banco de RAM.
   Reportado por un dev externo (video de edvardrants, DATO no verificación); es feature aparte, NO toca Fix1/Fix2.
 - **Decisión del usuario:** debe venir **predeterminado (on)** en el mod, junto con Fix1 y Fix2. Aun así aplica el
   requisito de arquitectura: ítem de menú on/off (default on), más adelante selección de preset de curva.
+- **Entrega — SOLO por SD, el DAT 7.30 NO se toca:** igual que Fix1/Fix2, el S-curve se aplica **en RAM al boot**
+  vía FJMODP01 (cargador + lista de parches + payload en la tarjeta). **No** se abre ni modifica el DAT (FWUP0027.DAT)
+  ni la flash. El file-off del drive de foco es solo referencia para localizar dónde parchear la imagen en ejecución.
 - **Diseño (listo, sin firmware):** modelo `tools/scurve_model.py`; perfil `v_cmd = v_max·min(r/d_brake,1)^p` con
   límite de aceleración (ease-in). Defaults: **v_max=4.0, d_brake=0.45, p=0.7**. Curva normalizada exportada a
   [`../tools/scurve_default_profile.json`](../tools/scurve_default_profile.json) (tabla r→v_norm, unit-agnóstica).
