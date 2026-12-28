@@ -296,6 +296,16 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
                         .with_lut(Some(push)),
                 )
             },
+            // NUESTRO LOOK PURO: PROVIA + nuestro cubo (push), SIN Color Chrome, SIN sat.
+            {
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.10, 0.18, 0.3);
+                let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
+                    .expect("el push cube debe decodificar");
+                (
+                    format!("{prefix}_provia_push_puro"),
+                    ColourPath::from_words(words_fn(&provia_template_words())).with_lut(Some(push)),
+                )
+            },
             (
                 format!("{prefix}_cc_skinwarm"),
                 ColourPath::from_words(words_fn(&cc_words(1.05, true))),
