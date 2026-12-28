@@ -26,8 +26,9 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 
 ## 4. Modos de grabación (ver RE_RECORDING_MODES)
 - **4K open-gate:** probable **gate de software** (~30p). La lectura de área completa ya existe.
-- **120fps sin recorte:** probable **tope de HW** (ancho de banda de lectura del sensor).
-- Pendiente: cerrar el 120 con el registro de modo de lectura del sensor.
+- **120fps sin recorte:** **tope de HW (VERIFICADO)**. La ventana del modo rápido es 4824×2716 (recorte
+  1.29×); 120p full-width = 2.63 Gpix/s vs techo de lectura ~1.5 Gpix/s. Existe una ruta de FOV completo
+  por binning 2:1 (más blanda) que Fuji no expone — eso sería decisión de producto, no imposibilidad.
 
 ## 5. Grano / halation foto (ver RE_GRAIN_HALATION) — RE de hooks EN CURSO
 - **Halation foto:** la más realista; reusa la cadena Clarity existente.

@@ -23,14 +23,25 @@ tablas separadas. Mapeo VA→offset anclado en recbf (stream_01 0x3732bf8).
 - Límite heredado: el fps del propio open-gate (la cadena ya sostiene 6.2K 3:2 ~30p, carga mayor que un 4K-3:2).
 - **Pendiente:** confirmar throughput de ISP-resize y encoder a esa geometría/fps.
 
-## 120fps sin recorte → probable TOPE DE HARDWARE
-- Mecanismo (VERIFICADO): fps = line-length × frame-length al clock del sensor. Las filas de
-  120000 mfps **siempre** usan line-length corto (6606/4468/6952 clk); el line-length máximo
-  (53764 clk) solo alcanza ~18-40 fps → compromiso de ancho de banda de lectura.
-- Pipeline (INFERIDO): ancho completo a 120p ≈ **2.6 Gpix/s** (~2× el modo full-width más rápido
-  embarcado, 4K60 ~1.33 Gpix/s). El recorte 1.29× de los modos 120/240 reduce el área justo para
-  caber bajo ese techo. El encoder no es el límite (ya hace 4K120 en recorte).
-- El **emulador no puede arbitrar** esto: no modela el fast-readout ("Its fast readout is not
-  decoded"); pixel_clock_hz es parámetro libre. El veredicto sale del driver del sensor, no del emulador.
-- **Pendiente para cerrar:** decodificar el registro de modo de lectura (reg 0x01) y la ventana
-  física por cada fila de 120000 mfps → distinguir recorte vs binning de ancho completo.
+## 120fps sin recorte → TOPE DE HARDWARE (VERIFICADO, cerrado)
+- La ventana activa del modo alta-velocidad es **4824×2716** — recorte horizontal real **1.29×**
+  (6240/4824=1.29), no las 6240 columnas del open-gate/6.2K. VERIFICADO en la tabla de ventanas por
+  modo stream_01 VA **0x37806b0** (records 40B, 5º subrect = área activa; consumidor 0x3296bd0 confirma
+  stride 0x28 con índice = w21; selección mode→0x3ad89d0[+4]→ventana; el escritor del command-block del
+  sensor 0x343fd8c vuelca frame/line-length en +0x194/+0x198 desde el estado de modo vivo 0x3022ebc).
+- **Ancho de banda** (aritmética verificada sobre la geometría de ventana × fps estándar):
+  - 120p recorte real: 4824×2716×120 = **1.57 Gpix/s**.
+  - 6.2K60 (full-width más rápido embarcado): 6240×3512×60 = **1.32 Gpix/s**.
+  - Hipotético 6.2K full-width @120p = **2.63 Gpix/s** (+67% sobre el recorte-120p, +100% sobre 6.2K60);
+    open-gate @120p = 3.12 Gpix/s.
+  El recorte 1.29× quita píxeles en proporción 1.29²≈1.67 — justo para duplicar fps bajo un techo de
+  lectura de ~1.5 Gpix/s. Firma de **tope de ancho de banda de lectura**, no de un límite arbitrario.
+- El **emulador no arbitra** (no decodifica el fast-readout; pixel_clock_hz libre). El veredicto sale
+  de la geometría del driver, no del emulador.
+- **Matiz "software":** existe internamente una ruta de **FOV completo por binning 2:1** (ventanas de
+  3120 columnas = 6240/2, mismo X) que daría un 120p de ángulo completo pero más **blando**; Fuji no la
+  expone como modo 120p. Eso sería decisión de producto, no imposibilidad física. El 120p a resolución
+  **plena** sí es tope-HW.
+- Corrección de rigor: las etiquetas de columnas de la tabla DRIVE 0x3a25d80 (f1=line-length, "53764
+  máx", etc.) de un análisis previo **NO se sostienen** (u[1] no es monótono con fps); el veredicto NO
+  depende de ellas — sale de la geometría de ventana (0x37806b0) × fps.
