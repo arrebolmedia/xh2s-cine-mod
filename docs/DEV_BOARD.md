@@ -2,6 +2,13 @@
 
 Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado sin cita directa.
 
+## Requisito de arquitectura — integración en menú
+**Cada función del mod debe tener su entrada en el menú con on/off (o selección) para el usuario final.**
+No se extrae ni replica código de mods cerrados (fujimodcine); el mecanismo de menú se RE-ea del propio firmware
+y del cargador abierto **FJMODP01** (`openfugaku/mod_loader.rs`). RE del mecanismo en curso (ver RE_MENU, pendiente):
+sistema de menú/ajustes del firmware + cómo un mod FJMODP01 inyecta un toggle. Caso shutter: ítem "Shutter Display:
+Speed / Angle" que activa/desactiva el hook del readout `0x54e88`.
+
 ## 1. Mod limpio (parches de bytes) — parches VERIFICADOS, falta tarjeta
 - **Fix 2 (timing 36→32 ms, stream_00):** 3 sitios, idénticos a 7.31.
   - file_off 0x2e11fc, 0x2e14a0: `15 94 91 52` → `15 a0 8f 52`
