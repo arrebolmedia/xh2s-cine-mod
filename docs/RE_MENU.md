@@ -60,21 +60,32 @@ Hay **dos artefactos distintos**:
 dispatch de ajustes) que salta al payload; el payload registra el UI_SETP nuevo (id, título, icono), lo dibuja/togglea,
 lee/escribe la prop en el store y la persiste. El loader solo garantiza que la rama queda instalada según su fase.
 
-## 7. Arquitectura elegida (diseño)
-- **Submenu propio "CINE MOD" como backbone** + inserción nativa SELECTIVA solo donde el usuario la pida
-  (p.ej. "Shutter Display" junto al shutter). Razón: el loader no deja crecer una tabla de hijos in-situ; insertar en
-  una escena nativa exige, por cada escena, localizar el nodo, RELOCAR su tabla de hijos a una reserva y parchear
-  `children_offset` + contador de filas ⇒ 1 hook + 1 RE de escena **por feature**. Un submenu propio construye UNA
-  escena entera en la reserva y engancha UN solo sitio stock ⇒ RE de UNA escena, y cada feature es solo una fila más.
-- Los toggles siguen pasando por la maquinaria stock Setp/GET/SET para verse y persistir **nativos**.
-- **Plantilla de 6 pasos por feature:** (1) enum de 2 registros en `0x1ef1aa8`; (2) casos GET/SET (reusar un id libre,
-  repuntar sus 2 casos de jump-table al trampolín del mod); (3) persistencia en el registro de settings; (4) fila en el
-  submenu CINE MOD; (5) runtime-gate del hook de la feature según el toggle; (6) demo en emulador (bank1).
+## 7. Arquitectura elegida (diseño) — integración en menús Fuji existentes
+- **Sin submenú propio.** Las features del mod se integran en los menús Fuji **ya existentes**, reusando sus controles
+  stock. No se crea escena nueva ni filas nuevas donde ya haya un control que sirva.
+- **Mapeo por feature:**
+  - **Film-sim (base CC propia):** entra en la lista **FILM SIMULATION** existente — añadir/override de una entrada vía
+    el develop param `reccf` (setter FilmSimulation @0x31796d0). No requiere fila de menú nueva.
+  - **Grano:** sobre el control **GRAIN EFFECT** existente (roughness + size). Remapear sus valores a nuestros niveles;
+    si se quieren más que los stock (suave/medio/fuerte × Small/Med), **extender el enum Setp** de ese control (añadir
+    registros en `0x1ef1aa8`).
+  - **Halation:** **no tiene control nativo.** Repurposing de un efecto existente que no usemos (candidatos: Color
+    Chrome FX Blue, Clarity, Smooth Skin Effect), remapeando su enum a los niveles de halation. Evita relocar tablas de
+    hijos. (Alternativa cara: añadir fila a una escena nativa.)
+  - **Shutter 180°:** ya es nativo (readout del obturador existente, gateado por modo). Ver §8.
+- Los toggles siguen pasando por la maquinaria stock Setp/GET/SET ⇒ se ven y persisten **nativos**.
+- **Coste (del RE):** añadir filas NUEVAS a una escena nativa es caro (relocar tabla de hijos + parchear
+  `children_offset`/contador, 1 hook + RE por escena). Por eso integramos **mapeando a controles existentes**: el coste
+  por feature baja a repuntar los casos GET/SET de un id existente al trampolín del mod.
+- **Plantilla por feature:** (1) elegir el control stock destino (id Setp existente); (2) repuntar sus casos GET/SET
+  (jump-table) al trampolín del mod; (3) si se amplían valores, extender su enum en `0x1ef1aa8` + persistencia;
+  (4) runtime-gate del hook de la feature según el valor; (5) demo en emulador (bank1).
 
 ## 8. Caso Shutter (resuelto conceptualmente)
 - Toggle on/off (o lista Speed/Angle, hermano de SHUTTER_TYPE id 2086) que **gatea en runtime** el hook del readout
-  ya demostrado (formateador lazy-app, muestra 180). Ver RE_SHUTTER_ANGLE. Para distinguir el modo sin glifo de grado
-  se cambia la etiqueta **S.S. → S.A.** en modo ángulo (en curso).
+  ya demostrado (formateador lazy-app, muestra 180). Ver RE_SHUTTER_ANGLE. Para marcar el modo ángulo se añade el
+  **glifo de grado** al valor (la fuente del OSD sí lo tiene: `0x43` → °) ⇒ "180°", gateado por modo (en curso). El
+  "S.A." literal NO es viable por patch: la fuente no tiene 'S' y "S.S." es un bitmap (tile `0x642`).
 
 ## 9. Hueco honesto (bloquea un patch byte-exacto)
 - **El VA concreto del nodo de escena movie/shutter de xh2s-730, su layout de filas y la base de menu_cursor NO son
