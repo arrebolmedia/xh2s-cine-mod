@@ -58,9 +58,29 @@ de SS que luego `0x1643fbc` recorta y escribe):
   los strings "angle" son panorama (TURNING_ANGLE) y foco manual (MF_ANGLE_DEG). **No existe función nativa
   de shutter angle en 7.30.**
 
-### Dos superficies de implementación
-- **Superficie 1 (accionable ya, nivel datos):** reapuntar los string-ptr (+0x00/+0x08) de los registros
-  MOVIE a strings de ángulo propios. Sirve como prueba visible persistente, pero es **ciega al fps**
-  (1/48→"180°" solo correcto a 23.98/24p) y cambia la lista del menú.
-- **Superficie 2 (toggle correcto por-fps):** interceptar el consumidor que lee el registro SS y emite la
-  cadena del DOTLCD, sustituyendo por `round(360*fps/denom)+°`. Falta resolver su VA (en kernel/lazy-app).
+### Consumidor del readout DOTLCD — LOCALIZADO en el lazy-app (VERIFICADO)
+El formateador del readout DOTLCD de shutter vive en **stream_02_lazyapp** (PIC/relocatable; file-offset es
+el dato primario, VA inferida con base≈0x4FF7000 anclando el `bl` compartido al GET del OS 0x14535ec).
+- **Formateador:** `file+0x54e88`. **Calcula** el readout aritméticamente (NO por tabla): lee el valor de
+  shutter de la propiedad **2730 (0xaaa)**; 2746 solo se consulta para BULB. w20 = denominador×100
+  (1/48→4800). Rama rápida (fracción) en `file+0x55138`; rama segundos en `file+0x54f20`; "----" para estados sin lectura.
+- **Renderer del item DOTLCD:** `file+0x586c8` (switch; **item-id 2 = shutter → `bl 0x54e88`**).
+- **Dato clave:** el readout de cine **no** usa el array 0x1f1b7d8 ni el pool "1/48s" (0 hits absolutos del
+  lazy-app a esas VAs OS). El `"1/"` del DOTLCD es un **segmento de layout aparte**, no parte de la cadena.
+  → **Corrección:** repuntar los strings del array 0x1f1b7d8 (la "Superficie 1" que planteé antes) afecta a
+  OTRA ruta de display (EVF/LCD/foto), **no** al readout DOTLCD de cine. Para el DOTLCD hay que hookear 0x54e88.
+
+### Plan del hook de display (Superficie 2, chokepoint)
+Sobrescribir la rama rápida en **`file+0x55138`** (cine-only; w20>0=denom×100, x19=buffer; ~0xB0 B libres):
+1. `mov w0,#0x641; bl 0x35d94` (GET-wrapper local) → fps_enum de HS_MOVIE_FPS_REC(1601); mapear enum→fps_num
+   con la tabla @`file+0x446658` (1601 devuelve ÍNDICE, no el fps numérico).
+2. `angle = (36000*fps_num + w20/2) / w20` (denom = w20/100).
+3. `bl 0x2e0b8` (itoa, w1=angle, w3=10) → dígitos en x19; strcat del glifo grado vía `0x17f1c1c`.
+4. `b file+0x54f94` (epílogo de 0x54e88).
+
+### Sub-pendientes menores (escaneo de cierre en curso)
+- **Codepoint del glifo '°'** en la fuente OSD (pista: el builder del readout de FOCUSRING_ROTATION_ANGLE,
+  tokens @`file+0x450122/0x450154`, muestra grados → revela el glifo).
+- **Tabla enum→fps_num** para la prop 1601 (@`file+0x446658` o el descriptor de movie-fps).
+- **Suprimir el prefijo "1/"** del layout del item-2 del DOTLCD (fuera de 0x54e88; en el renderer 0x586c8),
+  para que lea "180°" y no "1/180°".

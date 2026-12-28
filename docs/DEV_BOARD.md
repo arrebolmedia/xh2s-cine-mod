@@ -25,9 +25,9 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - **Hook fps→SS: resuelto.** Enganche en 0x1654a10 (proveedor del target de SS); guardas MANUAL+FLICKERLESS off.
 - **Dispatch de ajustes: resuelto** (reusable para toda función de ajustes): jump tables por (id-1),
   GET 0x14535ec / SET 0x14535c4.
-- **Display (toggle velocidad↔ángulo):** readout es **table-driven** (arrays MOVIE SS @0x1f1b7d8). Superficie 1
-  (repunteo de strings) accionable ya pero ciega al fps; Superficie 2 (toggle correcto) necesita hallar el
-  consumidor en kernel/lazy-app (escaneo de cierre en curso). Ver RE_SHUTTER_ANGLE.
+- **Display (toggle velocidad↔ángulo): consumidor LOCALIZADO** en lazy-app `file+0x54e88` (calcula el readout
+  aritméticamente desde la prop 2730). Hook en `file+0x55138`. Faltan 3 menores: codepoint '°', tabla
+  enum→fps (prop 1601), y suprimir el prefijo "1/" del layout. Ver RE_SHUTTER_ANGLE.
 
 ## 4. Modos de grabación (ver RE_RECORDING_MODES)
 - **4K open-gate:** probable **gate de software** (~30p). La lectura de área completa ya existe.
