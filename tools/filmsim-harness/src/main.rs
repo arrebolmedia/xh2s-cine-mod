@@ -235,11 +235,9 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // skin_orange = fuerza de mezcla hacia el hue naranja (0 = nada, ~1.7 = giro pleno en
         // la piel). La saturacion NO cambia (giro de hue con S,V fijos).
         let cfgs = [
+            ("o03", LookCfg { skin_orange: 0.3, mid_orange: base_mid, color_sat: sat4 }),
             ("o05", LookCfg { skin_orange: 0.5, mid_orange: base_mid, color_sat: sat4 }),
-            ("o10", LookCfg { skin_orange: 1.0, mid_orange: base_mid, color_sat: sat4 }),
-            ("o15", LookCfg { skin_orange: 1.5, mid_orange: base_mid, color_sat: sat4 }),
-            ("o20", LookCfg { skin_orange: 2.0, mid_orange: base_mid, color_sat: sat4 }),
-            ("o25", LookCfg { skin_orange: 2.5, mid_orange: base_mid, color_sat: sat4 }),
+            ("o07", LookCfg { skin_orange: 0.7, mid_orange: base_mid, color_sat: sat4 }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
