@@ -228,13 +228,16 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
         // más CC-por-registros como referencia. Cada variante vuelca su .bin.
         // v2 y v3 elegidas; cada una con Color de Fuji +2 y +4 (multiplicador de
         // croma sobre CC_BASE_CHROMA: +2->1.24, +4->1.48; antes 1.0 = 0.82, apagado).
-        let v2 = (0.05f64, 0.030f64); // (piel, naranja de medias)
-        let v3 = (0.07f64, 0.045f64);
+        // Barrido SOLO de la fuerza de piel (de-rosa -> naranja, selectivo a piel).
+        // mid_orange fijo (medias ya aprobadas), negros limpios, Color +4 de referencia.
+        let base_mid = 0.045f64;
+        let sat4 = 1.48f64;
         let cfgs = [
-            ("v2_sat2", LookCfg { skin_orange: v2.0, mid_orange: v2.1, color_sat: 1.24 }),
-            ("v2_sat4", LookCfg { skin_orange: v2.0, mid_orange: v2.1, color_sat: 1.48 }),
-            ("v3_sat2", LookCfg { skin_orange: v3.0, mid_orange: v3.1, color_sat: 1.24 }),
-            ("v3_sat4", LookCfg { skin_orange: v3.0, mid_orange: v3.1, color_sat: 1.48 }),
+            ("skin06", LookCfg { skin_orange: 0.06, mid_orange: base_mid, color_sat: sat4 }),
+            ("skin10", LookCfg { skin_orange: 0.10, mid_orange: base_mid, color_sat: sat4 }),
+            ("skin14", LookCfg { skin_orange: 0.14, mid_orange: base_mid, color_sat: sat4 }),
+            ("skin18", LookCfg { skin_orange: 0.18, mid_orange: base_mid, color_sat: sat4 }),
+            ("skin22", LookCfg { skin_orange: 0.22, mid_orange: base_mid, color_sat: sat4 }),
         ];
         let mut jobs = vec![
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
@@ -737,9 +740,21 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
     let w_mid = (1.0 - (y - 0.30).abs() / 0.18).clamp(0.0, 1.0); // banda de sombras medias
     c[0] += k.mid_orange * w_mid; // R arriba
     c[2] -= 0.5 * k.mid_orange * w_mid; // B abajo => naranja (no rojo puro)
-    let skin = (c[0] - c[2]).max(0.0) * y.clamp(0.0, 1.0); // calidez*luma = pieles
-    c[0] += k.skin_orange * skin;
-    c[2] -= 0.5 * k.skin_orange * skin;
+    // Piel SELECTIVA: R el canal dominante (incluye piel rosada, donde B puede pasar a G),
+    // en TODOS los tonos (sin sesgo por luma). Giro rosa -> naranja: B abajo + G un pelin
+    // arriba (no hacia el rojo). Techo de croma para no tocar rojos/labios muy saturados.
+    let mx = c[0].max(c[1]).max(c[2]);
+    let mn = c[0].min(c[1]).min(c[2]);
+    let chroma = mx - mn;
+    let second = c[1].max(c[2]);
+    let dom = ((c[0] - second) / 0.04).clamp(0.0, 1.0); // R domina, SUAVE (sin umbral duro = sin bandeo)
+    let chroma_w =
+        (chroma / 0.10).clamp(0.0, 1.0) * (1.0 - ((chroma - 0.40) / 0.30).clamp(0.0, 1.0));
+    let skin = dom * chroma_w;
+    // rosa -> naranja = BAJAR AZUL (move principal), verde casi quieto (subirlo da amarillo),
+    // pelin de rojo para no perder luma. Mantiene R>G>B = naranja, no amarillo ni rojo.
+    c[2] -= k.skin_orange * skin; // azul abajo = menos rosa/magenta
+    c[0] += 0.15 * k.skin_orange * skin; // rojo un pelin = recupera luma/calor
     for ch in c.iter_mut() {
         *ch = ch.clamp(0.0, 1.0);
     }
