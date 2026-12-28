@@ -18,9 +18,11 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - Vía **OSD-SW**: única ruta para el espectro IRE completo (LUT luma→color por pixel en el plano OSD).
 - Banco objetivo del monitor trasero (LCD 900×600): **bank1 = 0xff9a0000**.
 
-## 3. Shutter angle — diseño listo, RE de hooks EN CURSO
-- Clase ajustes/comportamiento; validable en emulador. Math y IDs en [`SHUTTER_ANGLE_DESIGN.md`](SHUTTER_ANGLE_DESIGN.md).
-- RE pendiente: hook fps→SS, hook display, dispatcher de ajustes (ID→handler).
+## 3. Shutter angle — hooks principales RESUELTOS (ver RE_SHUTTER_ANGLE)
+- **Hook fps→SS: resuelto.** Enganche en 0x1654a10 (proveedor del target de SS); guardas MANUAL+FLICKERLESS off.
+- **Dispatch de ajustes: resuelto** (reusable para toda función de ajustes): jump tables por (id-1),
+  GET 0x14535ec / SET 0x14535c4.
+- **Pendiente:** hook de display (toggle velocidad↔ángulo) — quedó stub, re-correr.
 
 ## 4. Modos de grabación (ver RE_RECORDING_MODES)
 - **4K open-gate:** probable **gate de software** (~30p). La lectura de área completa ya existe.
