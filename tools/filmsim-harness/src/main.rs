@@ -1024,7 +1024,9 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64) ->
         let y = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
         let wlo = (1.0 - (y / 0.35).clamp(0.0, 1.0)).clamp(0.0, 1.0); // 1 en negro, 0 en y>=0.35
         let wlo = wlo * wlo * (3.0 - 2.0 * wlo); // suave
-        let blk = (y / 0.02).clamp(0.0, 1.0); // protege negro absoluto (0 en y=0)
+        // Negros mas oscuros LIMPIOS (neutros): teal entra en sombra levantada, no en el negro.
+        let blk = ((y - 0.04) / 0.06).clamp(0.0, 1.0);
+        let blk = blk * blk * (3.0 - 2.0 * blk); // 0 bajo y=0.04, 1 sobre y=0.10
         // GUARDA DE CALIDOS: el teal se salta lo calido (R domina) -> pelo/piel en sombra
         // quedan intactos; teal solo en oscuros neutros/frios (como en Fury Road).
         let warm = ((c[0] - c[1].max(c[2])) / 0.03).clamp(0.0, 1.0);
@@ -1061,6 +1063,16 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64) ->
         let oriented = hsv_to_rgb(190.0, s, v);
         for i in 0..3 {
             c[i] = c[i] * (1.0 - bamt) + oriented[i] * bamt;
+        }
+    }
+    // LIMPIAR negros mas oscuros: neutraliza CUALQUIER tint en el negro profundo (venga del
+    // blue->teal, dark_teal o lo que sea). Mezcla hacia gris(luma) con gate fuerte al negro.
+    let yk = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    let kill = (1.0 - (yk / 0.06).clamp(0.0, 1.0)).clamp(0.0, 1.0); // 1 en negro, 0 en y>=0.06
+    let kill = kill * kill * (3.0 - 2.0 * kill);
+    if kill > 0.0 {
+        for ch in c.iter_mut() {
+            *ch = *ch * (1.0 - kill) + yk * kill;
         }
     }
     for ch in c.iter_mut() {
