@@ -27,8 +27,7 @@ Interés central del mod ("CINE AF"). Todo en stream_01 (app, VA base 0x2cca000)
   Fix1 "mejora el AF" solo por el nombre — eso sería atribución sin evidencia.
 
 ## Nota de herramientas
-- `tools/verify_fix1.py` y `tools/find_fix1.py` están marcados **stale** (binario equivocado / offsets de 7.31).
-  Reescribir contra 7.30 (VA 0x3448360) antes de reusar.
+- `tools/verify_fix1.py` y `tools/find_fix1.py` **reescritos para 7.30** (verificación de bytes, sin capstone): gate en file_off 0x77e360 (VA 0x3448360), ancla `mov x5,#0x2cc;mov w4,#2;mov w3,#0x800` única en 0x77e3b8, gate = ancla−0x58.
 
 ## Dónde actuaría un mod de AF
 El task 0x3447c48 + el context 0x4b13620 son el punto de entrada. Palancas plausibles (a validar en cámara):

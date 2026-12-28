@@ -83,5 +83,5 @@ de LUT en el banco de RAM.
 ## Pendientes activos
 - **Movie-M real en el emulador** por Q-menú (para confirmar el builder del readout en video) + glifo "°".
 - **Confirmar Fix1 en cámara** (su efecto AF es estáticamente incierto).
-- **Reescribir** verify_fix1.py/find_fix1.py contra 7.30 (están con offsets 7.31, stale).
+- ~~Reescribir verify_fix1.py/find_fix1.py contra 7.30~~ ✅ hecho: reescritos como verificación de bytes (sin capstone) contra 7.30; gate verificado en file_off 0x77e360 (VA 0x3448360), ancla única en 0x77e3b8 (gate = ancla−0x58).
 - **Tarjeta SD-boot:** hornear imagen 7.30 parcheada y boot-validarla (hasta ahora solo el 7.30 stock).

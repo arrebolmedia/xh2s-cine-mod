@@ -1,40 +1,41 @@
-import capstone, struct
-md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+#!/usr/bin/env python3
+# Re-localiza el gate de Fix 1 en 7.30 por firma de BYTES (sin desensamblado).
+# Reescrito contra 7.30. La version anterior usaba capstone sobre 7.31 (stale).
+#
+# Metodo: el gate (b.eq) esta a un delta fijo de un ancla de 3 instrucciones muy
+# distintiva, inmediatamente posterior en la misma funcion:
+#     ancla = mov x5,#0x2cc ; mov w4,#2 ; mov w3,#0x800
+#           = bytes LE  85 59 80 d2  44 00 80 52  03 00 81 52
+#   7.30: ancla file_off 0x77e3b8 (unica) ; gate = ancla - 0x58 = 0x77e360
+# Si una build mueve el codigo, el ancla sigue siendo unica y el delta se mantiene
+# mientras la estructura de la funcion no cambie; el script reporta lo que encuentre.
+import struct, re, sys, os
 
-# 7.31 app stream (patched: 1 NOP at 0x77e504) -> restore to get original
-s31 = bytearray(open('/home/user/fuji/stream_01_fix1.bin','rb').read())
-struct.pack_into('<I', s31, 0x77e504, 0x540000e0)  # restore b.eq
-VA31 = 0x2cca000
+SR = os.environ.get('FW730_STREAMS', '/home/user/fuji/fw730_streams')
+BASE = 0x2cca000
+ANCHOR = struct.pack('<III', 0xd2805985, 0x52800044, 0x52810003)  # mov x5,#0x2cc;mov w4,#2;mov w3,#0x800
+GATE_DELTA = -0x58     # gate b.eq respecto al ancla (medido en 7.30)
+BEQ = 0x540000e0       # b.eq esperado en el gate
+NOP = 0xd503201f
 
-def disasm(buf, start, end, base):
-    for i in md.disasm(bytes(buf[start:end]), base+start):
-        yield i
+s = open(f'{SR}/stream_01.bin', 'rb').read()
+hits = [m.start() for m in re.finditer(re.escape(ANCHOR), s)]
+print(f"ancla (mov x5,#0x2cc; mov w4,#2; mov w3,#0x800): {len(hits)} hit(s)")
+if not hits:
+    print("  NO se encontro el ancla -> la firma cambio; revisar manualmente.")
+    sys.exit(1)
 
-print("===== 7.31 gate function (ref) 0x77e4f0..0x77e5f0 =====")
-for i in disasm(s31, 0x77e4f0, 0x77e5f0, VA31):
-    print(f"  {i.address:#09x}  {i.mnemonic:<7}{i.op_str}")
-
-print("\n===== buscar la función en 7.30 app stream =====")
-s30 = open('/home/user/fuji/fw730_streams/stream_01.bin','rb').read()
-VA30 = 0x2cca000
-# ancla: mov x5,#0x2cc ; mov w4,#2 ; mov w3,#0x800
-anchor = struct.pack('<III', 0xd2805985, 0x52800044, 0x52810003)
-import re
-hits=[m.start() for m in re.finditer(re.escape(anchor), s30)]
-print(f"ancla (mov x5,#0x2cc;mov w4,#2;mov w3,#0x800): {len(hits)} hit(s)")
+rc = 0
 for h in hits:
-    print(f"  anchor file_off={h:#x}  VA={VA30+h:#x}")
-    # disasm back-context to find cmp w1,#2 ; b.eq  (the gate)
-    start=max(0,h-0x90)
-    gate=None
-    insns=list(md.disasm(s30[start:h+0x50], VA30+start))
-    for idx,i in enumerate(insns):
-        if i.mnemonic=='cmp' and i.op_str=='w1, #2' and idx+1<len(insns) and insns[idx+1].mnemonic=='b.eq':
-            gate=insns[idx+1]
-            print(f"    GATE 7.30: cmp w1,#2 @ {i.address:#x} ; b.eq @ {gate.address:#x} -> {gate.op_str}")
-            foff=gate.address-VA30
-            w=struct.unpack_from('<I',s30,foff)[0]
-            print(f"    b.eq file_off={foff:#x}  word={w:#010x}  bytes LE={w.to_bytes(4,'little').hex(' ')}")
-    if gate is None:
-        print("    (no se encontró cmp w1,#2;b.eq en el back-context; muestro disasm)")
-        for i in insns[-24:]: print(f"      {i.address:#x} {i.mnemonic} {i.op_str}")
+    gate = h + GATE_DELTA
+    w = struct.unpack_from('<I', s, gate)[0]
+    print(f"  ancla off={h:#x} (VA {BASE+h:#x})")
+    print(f"    gate = ancla{GATE_DELTA:+#x} = off {gate:#x} (VA {BASE+gate:#x})  word={w:#010x}  bytesLE={struct.pack('<I',w).hex()}")
+    if w == BEQ:
+        print("    -> coincide con b.eq original (gate SIN parchar). Fix1 iria aqui.")
+    elif w == NOP:
+        print("    -> ya es NOP (Fix1 aplicado).")
+    else:
+        print("    -> NO es b.eq ni NOP: el delta o la estructura cambiaron; revisar.")
+        rc = 1
+sys.exit(rc)
