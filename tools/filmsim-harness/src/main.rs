@@ -259,7 +259,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // PROVIA + Color Chrome real + empuje SUTIL por tono: azul->teal, piel->naranja.
             {
                 let cc = color_chrome_words();
-                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0, 0.0);
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0, 0.0, 0.0);
                 std::fs::write(out_dir.join("push_cube.bin"), &push_bytes).expect("volcar push");
                 let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
                     .expect("el push cube debe decodificar");
@@ -273,7 +273,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // Igual + saturacion Color +4 (ESTIMADA ~1.48x croma; menu Color real no aislado).
             {
                 let cc = color_chrome_words();
-                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0, 0.0);
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.0, 0.0, 0.0);
                 let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
                     .expect("el push cube debe decodificar");
                 (
@@ -286,7 +286,7 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // Color Chrome STRONG (real, luma-only) + sat mas fuerte (1.70 est) + push.
             {
                 let cc = color_chrome_words_strong();
-                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.10, 0.18);
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20, 0.10, 0.18, 0.3);
                 let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
                     .expect("el push cube debe decodificar");
                 (
@@ -1016,7 +1016,7 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
 /// Cubo propio (mismo layout 17^3 / 8 bancos / 12-bit que `teal_orange_lut_bytes`).
 /// Empuje SUTIL de croma por tono sobre RGB ya revelado (PROVIA). Solo rota hue: piel -> naranja
 /// y azul -> teal; no toca tono ni satura. `skin_orange` y `blue_teal` son intensidades 0..~0.3.
-fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_dark: f64) -> [f64; 3] {
+fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_dark: f64, mid_warm_dark: f64) -> [f64; 3] {
     let mut c = rgb;
     // OSCUROS -> teal: tint gateado a sombras (pico ~luma 0.15, cae a 0 en medios), con una
     // leve proteccion del negro absoluto para que no quede fango. teal = menos R, mas G/B.
@@ -1065,6 +1065,15 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, sh
             c[i] = c[i] * (1.0 - bamt) + oriented[i] * bamt;
         }
     }
+    // SOMBRAS MEDIAS calidas + un poco mas oscuras: banda gaussiana centrada en luma 0.33.
+    // Baja G y B (calienta y densifica), deja R. Vector neto = warm[0,+.008,-.039]-dark[.047]*1.
+    if mid_warm_dark != 0.0 {
+        let ym = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+        let wm = (-((ym - 0.33).powi(2)) / (2.0 * 0.10 * 0.10)).exp();
+        let k = mid_warm_dark * wm;
+        c[1] -= k * 0.039;
+        c[2] -= k * 0.086;
+    }
     // OSCURECER SOMBRAS (suave): reduce luma en sombras (pico en negro, cae a 0 en y>=0.45),
     // preservando el tono (escala los 3 canales por igual).
     if shadow_dark != 0.0 {
@@ -1093,7 +1102,7 @@ fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64, dark_teal: f64, sh
 }
 
 /// Cubo 17^3 del empuje sutil (mismo layout que our_cube_lut_bytes, pero con push_look).
-fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_dark: f64) -> Vec<u8> {
+fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_dark: f64, mid_warm_dark: f64) -> Vec<u8> {
     let axis = 17usize;
     let mut bytes = vec![0u8; 8 * 729 * 8];
     for b in 0..axis {
@@ -1104,7 +1113,7 @@ fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64, dark_teal: f64, shadow_
                     g as f64 / (axis - 1) as f64,
                     b as f64 / (axis - 1) as f64,
                 ];
-                let o = push_look(inp, skin_orange, blue_teal, dark_teal, shadow_dark);
+                let o = push_look(inp, skin_orange, blue_teal, dark_teal, shadow_dark, mid_warm_dark);
                 let node: [u32; 3] =
                     std::array::from_fn(|c| (o[c] * 4095.0).round().clamp(0.0, 4095.0) as u32);
                 let bank = ((b & 1) << 2) | ((g & 1) << 1) | (r & 1);
