@@ -270,6 +270,19 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
                         .with_lut(Some(push)),
                 )
             },
+            // Igual + saturacion Color +4 (ESTIMADA ~1.48x croma; menu Color real no aislado).
+            {
+                let cc = color_chrome_words();
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20);
+                let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
+                    .expect("el push cube debe decodificar");
+                (
+                    format!("{prefix}_provia_cc_push_sat4est"),
+                    ColourPath::from_words(words_fn(&provia_sat_words(1.48)))
+                        .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0))
+                        .with_lut(Some(push)),
+                )
+            },
             (
                 format!("{prefix}_cc_skinwarm"),
                 ColourPath::from_words(words_fn(&cc_words(1.05, true))),
@@ -619,6 +632,18 @@ fn color_chrome_words() -> BTreeMap<u64, u32> {
         .enumerate()
         .map(|(i, v)| (SELECTIVE_ENABLE + 4 * i as u64, *v))
         .collect()
+}
+
+/// PROVIA real + saturacion global via matriz de croma 2x2 diagonal (0x5234/0x5238), unidad
+/// 0x400 = 1.0. `mult` = multiplicador de croma. ESTIMACION del menu Color de Fuji (la funcion
+/// real paso->ganancia del setter Color 0x373af00 no esta aislada): +4 ~= 1.48x.
+fn provia_sat_words(mult: f64) -> BTreeMap<u64, u32> {
+    let mut w = provia_template_words();
+    let k = (0x400 as f64 * mult).round().clamp(0.0, 8191.0) as u32;
+    w.insert(YC_SWITCHES, w.get(&YC_SWITCHES).copied().unwrap_or(0) | 1 << 4);
+    w.insert(CHROMA, k & 0x1fff); // m00 (low)
+    w.insert(CHROMA + 4, k & 0x1fff); // m11 (low)
+    w
 }
 
 /// Conversion NEUTRA (RAF -> JPG, sin film sim): gains unidad + YCbCr BT.601.
