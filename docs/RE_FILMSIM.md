@@ -69,7 +69,9 @@ interno y su despacho. Tres capas:
    - Bandas de luma `0x5258` (4 bounds 1B + 5 pares shift Q8 / gain Q8).
    - Curvas tonales `0x4224/0x4264/0x42a4` (de una lista firmware de 34 curvas de 0x4c bytes).
    - Switches `0x4200` / YC `0x5100`; YCbCr `0x5200`.
-   - **Banco de 8 LUTs 3D** 17³ en firmware VA `0x1d1dd88` (stride 0xb640); copia estática en SRAM `0xff960000`.
+   - **Banco de LUTs 3D** 17³: **RESIDENTE EN RAM, construido en el boot — NO está en el flash** (corrección verificada esta sesión). El VA `0x1d1dd88` citado antes es incorrecto: en los streams ese offset (stream_00 file_off 0x8fcd88) es una **tabla de onda con signo** (|máx| 8231 > 4095, imposible para nodos 12-bit), no una LUT; un barrido agnóstico de formato sobre los 9 streams dio **0 coincidencias** del cubo. La copia viva está en RAM (~`0x1d1dd88`) / SRAM `0xff960000` (~0xd000) **tras el init**; se extrae booteando el firmware (cámara o emulador) y volcando esa región.
+   - Formato de LUT (verificado contra `FilmLut::from_table_bytes`, imaging_colour.rs:474-507): 8 parity-banks × 729 nodos × 8B = `0xb640` por LUT; `bank=((b&1)<<2)|((g&1)<<1)|(r&1)`, `index=(b>>1)*81+(g>>1)*9+(r>>1)`, `w0=out_r|out_g<<16`, `w1=out_b`, 12-bit.
+   - Film-sim → código interno de develop (setter `reccfSetDevelopParaFilmSimulation` @VA 0x31796d0, dispatch 23 halfwords @0x373acb0): **Classic Chrome = enum 13 → código 0xb** (escribe en job +0x1d). Mapa: 0→1,1→3,2→1,3→2,5→0xa,7→6,8→8,9→7,10→9,11→5,12→4,13→0xb,14→0xc,15→0xe,16→0xd,17→0xf…22→0x14.
 
 ### Cómo añadir una sim PROPIA
 - **Código/enum:** ID nuevo (hueco PTP, p.ej. 20 o >25) + entrada en la tabla de despacho `0x373acb0` + caso en

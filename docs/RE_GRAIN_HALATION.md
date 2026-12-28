@@ -8,11 +8,14 @@ la matemática de color (tinte, bandas) sí se razona parcialmente contra el mod
 - Tabla de procesos **recbf** en stream_01 0x3732bf8 (filas stride 0x40, campo code en +0x14).
   128+ etapas: SHARW (sharpen), CNVYC/POSTYC (ConvertToYC/PostYC), MIXYC, Clarity CL*, AdvFilter AF*.
   **Ninguna etapa de grano/ruido** en la lista.
-- Grano de fábrica = **parámetro de develop**: `reccfSetDevelopParaGrainEffect` VA 0x373ae20,
-  `reccfGetDevelopParaModeGrain` VA 0x373b0e8 (hermano de FilmSimulation/Sharpness/ColorChrome),
-  aplicado por el bloque **RIFP por hardware**. Ajustes: UI_SETP_GRAIN=262, _SETTING=261, _SIZE=263,
-  RAW_DEV_GRAIN=2353. **No** hay grano en la ruta de video (recmv*; solo recmvbkTimeNoiseReduction).
-- Mapa de luminancia por pixel: `recbfClarityCreateLuminanceMap` VA 0x3518252 (CLYMAP E125).
+- Grano de fábrica = **parámetro de develop** (hermano de FilmSimulation/Sharpness/ColorChrome),
+  aplicado por el bloque **RIFP por hardware**. Símbolos `reccfSetDevelopParaGrainEffect` /
+  `reccfGetDevelopParaModeGrain`. **Corrección verificada esta sesión:** las VAs `0x373ae20` / `0x373b0e8`
+  son los **literales del NOMBRE del símbolo** (strings en stream_01), NO los cuerpos de función.
+  Ajustes UI: UI_SETP_GRAIN=262, _SETTING=261, _SIZE=263, RAW_DEV_GRAIN=2353 →
+  **roughness Off/Weak/Strong × size Small/Big** (= los params reales del Grain Effect de Fuji).
+  **No** hay grano en la ruta de video (recmv*; solo recmvbkTimeNoiseReduction).
+- Mapa de luminancia por pixel: `recbfClarityCreateLuminanceMap` (CLYMAP E125). (VA `0x3518252` = string del nombre del símbolo, no el cuerpo.)
   Registros develop RIFP base 0xffd02000; luma bands 0xffd07258; luma low-pass 0xffd07100 bit8.
 
 ## Halation (foto) → FACTIBLE-FIRMWARE (la más realista)
