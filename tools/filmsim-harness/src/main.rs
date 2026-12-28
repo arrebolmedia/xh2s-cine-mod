@@ -244,6 +244,8 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             ("cc_sat4_cchrome", LookCfg { skin_orange: 0.45, mid_orange: 0.0, color_sat: 1.48, color_chrome: 1.0, cool_teal: 0.14, zones: [NEUTRAL; 6] }),
         ];
         let mut jobs = vec![
+            // Conversion NEUTRA: solo gains unidad + YCbCr BT.601; sin luma-bands, croma ni curva.
+            (format!("{prefix}_plain"), ColourPath::from_words(words_fn(&plain_words()))),
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
             (
                 format!("{prefix}_cc_skinwarm"),
@@ -575,6 +577,16 @@ fn provia_template_words() -> BTreeMap<u64, u32> {
 ///
 /// >>> Para iterar la sim, toca AQUÍ: el factor `k` de croma y la `amount` de la
 /// >>> curva (y, si quieres color-shift por canal, usa curvas distintas por CURVES[]).
+/// Conversion NEUTRA (RAF -> JPG, sin film sim): gains unidad + YCbCr BT.601.
+/// Sin luma-bands, sin matriz de croma, sin curva de tono: lo mas crudo que revela el path.
+fn plain_words() -> BTreeMap<u64, u32> {
+    let mut w = BTreeMap::new();
+    w.insert(GAINS, 0x0100 | 0x0100 << 16);
+    w.insert(GAINS + 4, 0x0100);
+    set_matrix(&mut w, YCBCR, BT601, true);
+    w
+}
+
 fn custom_sat_curve_words() -> BTreeMap<u64, u32> {
     let mut w = provia_template_words();
 
