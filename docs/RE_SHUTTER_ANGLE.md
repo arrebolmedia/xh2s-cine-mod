@@ -78,9 +78,25 @@ Sobrescribir la rama rápida en **`file+0x55138`** (cine-only; w20>0=denom×100,
 3. `bl 0x2e0b8` (itoa, w1=angle, w3=10) → dígitos en x19; strcat del glifo grado vía `0x17f1c1c`.
 4. `b file+0x54f94` (epílogo de 0x54e88).
 
-### Sub-pendientes menores (escaneo de cierre en curso)
-- **Codepoint del glifo '°'** en la fuente OSD (pista: el builder del readout de FOCUSRING_ROTATION_ANGLE,
-  tokens @`file+0x450122/0x450154`, muestra grados → revela el glifo).
-- **Tabla enum→fps_num** para la prop 1601 (@`file+0x446658` o el descriptor de movie-fps).
-- **Suprimir el prefijo "1/"** del layout del item-2 del DOTLCD (fuera de 0x54e88; en el renderer 0x586c8),
-  para que lea "180°" y no "1/180°".
+### Cierre de sub-detalles (VERIFICADO)
+- **Glifo '°':** no existe como carácter en ninguna cadena dinámica del OSD (itoa escribe ASCII puro; chars
+  no-dígito observados solo `. " - /`). El readout de FOCUSRING_ROTATION_ANGLE (switch `file+0x6225c`) copia
+  strings "110".."450" **sin** byte de grado. → el `°` es un **elemento de layout**, no concatenable. El hook
+  emite "180"; para el símbolo hay que añadir/reusar una etiqueta de grado en el layout del DOTLCD.
+- **Prefijo "1/":** el string "1/" (`file+0x4456c8`) tiene **un solo xref**, en `file+0x3c160` — la ruta
+  **EVF/LCD**, NO el DOTLCD. En el DOTLCD el firmware **no** dibuja "1/" (`draw` del campo shutter `file+0x3fb1c0`
+  emite solo el número; el "1/" es serigrafía del cristal o no está) → nada que suprimir ahí. En EVF se suprime
+  neutralizando el strcpy "1/" en `file+0x3c15c..0x3c168`.
+- **enum→fps:** la tabla `0x446658` NO es fps (es un predicado dígitos/modo). prop 1601 devuelve enum/índice.
+  **Único cabo suelto:** obtener fps numérico — candidato el formateador de MOVIE-FPS (item-4 handler
+  `file+0x4826c`, prop 2679=0xa77) o una tabla propia del parche. (Escaneo de cierre en curso.)
+
+## Plan de hook de display — CONSOLIDADO
+Dos displays comparten la codificación (shutter×100; >0 = denominador; <0 = segundos):
+- **Bloque A — DOTLCD (sub-LCD superior):** hook en el formateador `file+0x54e88`, rama rápida `file+0x55138`
+  (w20=denom×100, x19=buffer; ~0xB0 B libres para el trampolín):
+  1. denom = w20/100; 2. fps_num (ver cabo suelto); 3. `angle = (36000*fps_num + w20/2)/w20`;
+  4. `bl 0x2e0b8` (itoa, w1=angle, w3=10) → "180" en x19; 5. (opcional '°' como etiqueta de layout);
+  6. `b file+0x54f94` (epílogo). No tocar "1/" (no existe en el DOTLCD).
+- **Bloque B — EVF/LCD trasera (opcional, la del "1/48s"):** builder `file+0x3c0e0`: suprimir strcpy "1/"
+  en `file+0x3c15c..0x3c168`, y reemplazar el `itoa(denom)` de `file+0x3c188` por `itoa(angle)`. Buffer `0xffe174c8`.
