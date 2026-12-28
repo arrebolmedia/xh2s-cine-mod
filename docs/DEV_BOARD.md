@@ -25,9 +25,10 @@ Convención: **VERIFICADO** = con VA/offset/disasm/SHA; **INFERIDO** = razonado 
 - **Hook fps→SS: resuelto.** Enganche en 0x1654a10 (proveedor del target de SS); guardas MANUAL+FLICKERLESS off.
 - **Dispatch de ajustes: resuelto** (reusable para toda función de ajustes): jump tables por (id-1),
   GET 0x14535ec / SET 0x14535c4.
-- **Display (toggle velocidad↔ángulo): consumidor LOCALIZADO** en lazy-app `file+0x54e88` (calcula el readout
-  aritméticamente desde la prop 2730). Hook en `file+0x55138`. Faltan 3 menores: codepoint '°', tabla
-  enum→fps (prop 1601), y suprimir el prefijo "1/" del layout. Ver RE_SHUTTER_ANGLE.
+- **Display (toggle velocidad↔ángulo): RE COMPLETO.** Formateador en lazy-app `file+0x54e88`, hook en
+  `file+0x55138`; fórmula verificada `angle = round(36 × fps_x1000 / w20)` con la tabla de fps del OS
+  `0x1cb6b00` (+0x1c). `°` = etiqueta de layout (emite "180"); "1/" no existe en el DOTLCD. Residual menor:
+  el global del índice de fps vigente (confirmable en cámara). Ver RE_SHUTTER_ANGLE.
 
 ## 4. Modos de grabación (ver RE_RECORDING_MODES)
 - **4K open-gate:** probable **gate de software** (~30p). La lectura de área completa ya existe.

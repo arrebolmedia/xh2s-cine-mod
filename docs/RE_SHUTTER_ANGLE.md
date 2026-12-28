@@ -87,16 +87,23 @@ Sobrescribir la rama rápida en **`file+0x55138`** (cine-only; w20>0=denom×100,
   **EVF/LCD**, NO el DOTLCD. En el DOTLCD el firmware **no** dibuja "1/" (`draw` del campo shutter `file+0x3fb1c0`
   emite solo el número; el "1/" es serigrafía del cristal o no está) → nada que suprimir ahí. En EVF se suprime
   neutralizando el strcpy "1/" en `file+0x3c15c..0x3c168`.
-- **enum→fps:** la tabla `0x446658` NO es fps (es un predicado dígitos/modo). prop 1601 devuelve enum/índice.
-  **Único cabo suelto:** obtener fps numérico — candidato el formateador de MOVIE-FPS (item-4 handler
-  `file+0x4826c`, prop 2679=0xa77) o una tabla propia del parche. (Escaneo de cierre en curso.)
+- **fps numérico: RESUELTO.** No hay tabla enum→fps en el lazy-app (ni cadenas decimales de fps). La tabla
+  autoritativa de movie-fps está en el **OS**: VA **0x1cb6b00** (file 0x895b00), stride **0x30**, 70 registros;
+  campo **+0x1c = fps×1000**. Valores distintos: 23976/24000→24, 25000→25, 29970→30, 50000→50, 59940/60000→60,
+  100000→100, 119880→120 (S&Q 200/240 en otra tabla, OS ~0x9e29a4).
+  - Residual menor: el global que guarda el **índice de registro vigente** no se localizó (prop 1601 parece
+    sub-enum/banco: en file+0x57cb4 se combina como `idx = GET(1601)+GET(1603)*4`, no es el índice 0..69
+    directo). Lo robusto para el parche: leer fps del **estado de frame-rate vigente** indexando 0x1cb6b00+idx*0x30+0x1c.
+    Confirmable en cámara.
 
 ## Plan de hook de display — CONSOLIDADO
 Dos displays comparten la codificación (shutter×100; >0 = denominador; <0 = segundos):
 - **Bloque A — DOTLCD (sub-LCD superior):** hook en el formateador `file+0x54e88`, rama rápida `file+0x55138`
   (w20=denom×100, x19=buffer; ~0xB0 B libres para el trampolín):
-  1. denom = w20/100; 2. fps_num (ver cabo suelto); 3. `angle = (36000*fps_num + w20/2)/w20`;
-  4. `bl 0x2e0b8` (itoa, w1=angle, w3=10) → "180" en x19; 5. (opcional '°' como etiqueta de layout);
-  6. `b file+0x54f94` (epílogo). No tocar "1/" (no existe en el DOTLCD).
+  1. fps_x1000 = `*(u32*)(0x1cb6b00 + idx*0x30 + 0x1c)` (idx = registro de fps vigente; ver residual);
+  2. `angle = round(36 × fps_x1000 / w20)` (w20 = denom×100). Verificado: 1/48@23976→180, 1/96@24000→90,
+     1/24@24000→360, 1/50@25000→180;
+  3. `bl 0x2e0b8` (itoa, w1=angle, w3=10) → "180" en x19; 4. (opcional '°' como etiqueta de layout);
+  5. `b file+0x54f94` (epílogo). No tocar "1/" (no existe en el DOTLCD).
 - **Bloque B — EVF/LCD trasera (opcional, la del "1/48s"):** builder `file+0x3c0e0`: suprimir strcpy "1/"
   en `file+0x3c15c..0x3c168`, y reemplazar el `itoa(denom)` de `file+0x3c188` por `itoa(angle)`. Buffer `0xffe174c8`.
