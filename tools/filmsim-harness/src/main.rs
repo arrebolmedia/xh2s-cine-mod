@@ -247,6 +247,29 @@ fn run_fidelity(buffer: &PathBuf, prefix: &str, args: &[String]) {
             // Conversion NEUTRA: solo gains unidad + YCbCr BT.601; sin luma-bands, croma ni curva.
             (format!("{prefix}_plain"), ColourPath::from_words(words_fn(&plain_words()))),
             (format!("{prefix}_base"), ColourPath::from_words(words_fn(&provia_template_words()))),
+            // PROVIA real + Color Chrome effect REAL de Fujifilm (selective_colour film-1).
+            {
+                let cc = color_chrome_words();
+                (
+                    format!("{prefix}_provia_cchrome"),
+                    ColourPath::from_words(words_fn(&provia_template_words()))
+                        .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0)),
+                )
+            },
+            // PROVIA + Color Chrome real + empuje SUTIL por tono: azul->teal, piel->naranja.
+            {
+                let cc = color_chrome_words();
+                let push_bytes = push_cube_lut_bytes(0.15, 0.20);
+                std::fs::write(out_dir.join("push_cube.bin"), &push_bytes).expect("volcar push");
+                let push = FilmLut::from_table_bytes(&push_bytes, TO_RGB, BT601)
+                    .expect("el push cube debe decodificar");
+                (
+                    format!("{prefix}_provia_cc_push"),
+                    ColourPath::from_words(words_fn(&provia_template_words()))
+                        .with_selective_colour(move |o| cc.get(&o).copied().unwrap_or(0))
+                        .with_lut(Some(push)),
+                )
+            },
             (
                 format!("{prefix}_cc_skinwarm"),
                 ColourPath::from_words(words_fn(&cc_words(1.05, true))),
@@ -577,6 +600,27 @@ fn provia_template_words() -> BTreeMap<u64, u32> {
 ///
 /// >>> Para iterar la sim, toca AQUÍ: el factor `k` de croma y la `amount` de la
 /// >>> curva (y, si quieres color-shift por canal, usa curvas distintas por CURVES[]).
+/// Color Chrome effect REAL de Fujifilm, bloque selective_colour TRAZADO del firmware para
+/// film-1/4 (PROVIA/Classic Chrome). Decodifica a X100VI profile 12 = Color Chrome weak + FX
+/// Blue strong. 42 words desde SELECTIVE_ENABLE (0xffd08100, offset 0x6100). Copiado de
+/// openfugaku crates/emulator-xp5-imaging (SELECTIVE_FILM1); se aplica con with_selective_colour.
+const SELECTIVE_ENABLE: u64 = 0x6100;
+const COLOR_CHROME_FILM1: [u32; 42] = [
+    0x0000_0001, 0x0000_0001, 0x1f50_1e91, 0x1f17_0000, 0x1da8_0258, 0x0000_0000, 0x02d0_0000,
+    0x0000_1df0, 0x00fa_a011, 0x00fa_e0a0, 0x00fa_e0a0, 0x00fa_a011, 0x00fa_a011, 0x00fa_a011,
+    0x071b_0000, 0x0000_0000, 0x0400_0000, 0x0000_0000, 0x0400_0000, 0x0000_0000, 0x071b_0000,
+    0x0000_0000, 0x071b_0000, 0x0000_0000, 0x071b_0000, 0x0000_0000, 0x008f_0080, 0x0000_0000,
+    0x0380_0100, 0x0000_0000, 0x0380_0100, 0x0000_0000, 0x008f_0080, 0x0000_0000, 0x008f_0080,
+    0x0000_0000, 0x008f_0080, 0x0000_0000, 0x0053_002f, 0x00c2_009c, 0x011e_015b, 0x0200_0200,
+];
+fn color_chrome_words() -> BTreeMap<u64, u32> {
+    COLOR_CHROME_FILM1
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (SELECTIVE_ENABLE + 4 * i as u64, *v))
+        .collect()
+}
+
 /// Conversion NEUTRA (RAF -> JPG, sin film sim): gains unidad + YCbCr BT.601.
 /// Sin luma-bands, sin matriz de croma, sin curva de tono: lo mas crudo que revela el path.
 fn plain_words() -> BTreeMap<u64, u32> {
@@ -913,6 +957,73 @@ fn our_look(rgb: [f64; 3], k: &LookCfg) -> [f64; 3] {
 }
 
 /// Cubo propio (mismo layout 17^3 / 8 bancos / 12-bit que `teal_orange_lut_bytes`).
+/// Empuje SUTIL de croma por tono sobre RGB ya revelado (PROVIA). Solo rota hue: piel -> naranja
+/// y azul -> teal; no toca tono ni satura. `skin_orange` y `blue_teal` son intensidades 0..~0.3.
+fn push_look(rgb: [f64; 3], skin_orange: f64, blue_teal: f64) -> [f64; 3] {
+    let mut c = rgb;
+    // piel -> naranja (selectiva: R dominante, con techo de croma para no tocar rojos saturados)
+    let mx = c[0].max(c[1]).max(c[2]);
+    let mn = c[0].min(c[1]).min(c[2]);
+    let chroma = mx - mn;
+    let second = c[1].max(c[2]);
+    let dom = ((c[0] - second) / 0.04).clamp(0.0, 1.0);
+    let chroma_w =
+        (chroma / 0.10).clamp(0.0, 1.0) * (1.0 - ((chroma - 0.40) / 0.30).clamp(0.0, 1.0));
+    let amt = (skin_orange * dom * chroma_w).clamp(0.0, 1.0);
+    if amt > 0.0 {
+        let (h, s, v) = rgb_to_hsv(c);
+        let hh = if h > 300.0 { h - 360.0 } else { h };
+        let oriented = hsv_to_rgb(hh + (28.0 - hh), s, v); // destino ~28 grados (naranja), misma S/V
+        for i in 0..3 {
+            c[i] = c[i] * (1.0 - amt) + oriented[i] * amt;
+        }
+    }
+    // azul -> teal (selectiva: B dominante). Rota hue hacia ~190 grados (teal), misma S/V.
+    let mx2 = c[0].max(c[1]).max(c[2]);
+    let mn2 = c[0].min(c[1]).min(c[2]);
+    let chroma2 = mx2 - mn2;
+    let bdom = ((c[2] - c[0].max(c[1])) / 0.04).clamp(0.0, 1.0);
+    let bamt = (blue_teal * bdom * (chroma2 / 0.08).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    if bamt > 0.0 {
+        let (h, s, v) = rgb_to_hsv(c);
+        let oriented = hsv_to_rgb(190.0, s, v);
+        for i in 0..3 {
+            c[i] = c[i] * (1.0 - bamt) + oriented[i] * bamt;
+        }
+    }
+    for ch in c.iter_mut() {
+        *ch = ch.clamp(0.0, 1.0);
+    }
+    c
+}
+
+/// Cubo 17^3 del empuje sutil (mismo layout que our_cube_lut_bytes, pero con push_look).
+fn push_cube_lut_bytes(skin_orange: f64, blue_teal: f64) -> Vec<u8> {
+    let axis = 17usize;
+    let mut bytes = vec![0u8; 8 * 729 * 8];
+    for b in 0..axis {
+        for g in 0..axis {
+            for r in 0..axis {
+                let inp = [
+                    r as f64 / (axis - 1) as f64,
+                    g as f64 / (axis - 1) as f64,
+                    b as f64 / (axis - 1) as f64,
+                ];
+                let o = push_look(inp, skin_orange, blue_teal);
+                let node: [u32; 3] =
+                    std::array::from_fn(|c| (o[c] * 4095.0).round().clamp(0.0, 4095.0) as u32);
+                let bank = ((b & 1) << 2) | ((g & 1) << 1) | (r & 1);
+                let index = (b >> 1) * 81 + (g >> 1) * 9 + (r >> 1);
+                let off = (bank * 729 + index) * 8;
+                let w0 = node[0] | node[1] << 16;
+                bytes[off..off + 4].copy_from_slice(&w0.to_le_bytes());
+                bytes[off + 4..off + 8].copy_from_slice(&node[2].to_le_bytes());
+            }
+        }
+    }
+    bytes
+}
+
 fn our_cube_lut_bytes(k: &LookCfg) -> Vec<u8> {
     let axis = 17usize;
     let mut bytes = vec![0u8; 8 * 729 * 8];
