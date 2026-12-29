@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
 build_mod.py - ensambla y VERIFICA el paquete de parches del mod (mod/patches.json)
-contra los streams 7.30 reales. No reescribe el DAT: produce los streams parcheados
-(para boot-validar en emulador) y un resumen de estado.
+contra los streams reales (la version la fija mod/patches.json; hoy 7.31). No reescribe
+el DAT: produce los streams parcheados (para boot-validar en emulador) y un resumen.
 
 Uso:
-  python3 -I tools/build_mod.py --patches mod/patches.json --streams /home/user/fuji/fw730_streams
-  python3 -I tools/build_mod.py ... --emit-fixed /tmp/.../out   # escribe stream_XX_fixed.bin
+  python tools/build_mod.py --patches mod/patches.json --streams <dir con stream_00.bin/stream_01.bin>
+  python tools/build_mod.py ... --emit-fixed <dir>   # escribe stream_XX_fixed.bin
+(Windows: el script fuerza UTF-8, no necesitas -X utf8. En Linux el open() ya era UTF-8.)
 
 Verifica cada 'word' de las features 'active': el valor 'old' debe coincidir byte-a-byte
 en el stream. Si alguno no coincide, aborta sin escribir nada.
 """
 import argparse, json, struct, hashlib, os, sys
+
+try:
+    sys.stdout.reconfigure(encoding='utf-8')  # Windows: consola cp1252 revienta con ✓/…
+except Exception:
+    pass
 
 def h(x): return int(x, 16) if isinstance(x, str) else int(x)
 
@@ -22,7 +28,7 @@ def main():
     ap.add_argument('--emit-fixed', default=None, help='dir donde escribir stream_XX_fixed.bin')
     a = ap.parse_args()
 
-    spec = json.load(open(a.patches))
+    spec = json.load(open(a.patches, encoding='utf-8'))
     bases = {k: h(v['base_va']) for k, v in spec['streams'].items()}
     raw = {}
     for name in spec['streams']:

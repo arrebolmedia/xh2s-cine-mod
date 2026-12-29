@@ -1,81 +1,85 @@
 {
   "mod": "xh2s-cine-mod",
-  "firmware": "7.30",
+  "firmware": "7.31",
   "dat": "FWUP0027.DAT",
-  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (loader FJMODP01 + payload); el DAT 7.30 NO se reescribe. file_off = VA - base del stream. 'active' = montado; 'pending_payload'/'pending_re' = declarado, aun no montable. Inventario completo (13 features + topes-HW + arquitectura) derivado de los docs de RE.",
+  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (loader FJMODP01 + payload); el DAT NO se reescribe. file_off = VA - base del stream. STATUS: 'active' = montable; 'refuted' = refutado, NO shippear (se conserva el registro); 'pending_payload'/'pending_re'/'design_only' = declarado, aun no montable; 'hw_cap' = tope de HW. MIGRACION 7.30->7.31 (2026-12-28): DAT 7.31 (os=6, sha256 098270b2...). Fix1 RE-ANCLADO a 7.31 (gate 0x77e504; en 7.30 era 0x77e360). Fix2 REFUTADO. ADVERTENCIA: las DEMAS features aun llevan VAs/offsets de 7.30 y REQUIEREN RE-ANCLAJE a 7.31 antes de montarse (base VAs sin cambio 7.30->7.31, pero no verificado por-feature; dat_off SI cambio). Solo fix1_gate esta verificado contra el stream 7.31.",
   "streams": {
     "stream_00": {
-      "dat_off": "0x300274",
+      "dat_off": "0x300060",
       "base_va": "0x1421000",
-      "role": "OS / lenscom"
+      "role": "OS / lenscom",
+      "sha256": "71ec9ca0ba739eb02ccedae464094bf68c5e0e94f709f7cab9319e01c750a895"
     },
     "stream_01": {
-      "dat_off": "0x840274",
+      "dat_off": "0x840060",
       "base_va": "0x2cca000",
-      "role": "app / tarea AF"
+      "role": "app / tarea AF",
+      "sha256": "d226505b59fe43d487999b12ca33bef05b413ff46fab0ae94450d5337fb02a23"
     }
   },
   "features": [
     {
       "id": "fix2_timing",
-      "name": "AF timing 36->32 ms (Fix 2)",
-      "status": "active",
+      "name": "AF timing 36->32 ms (Fix 2) — REFUTADO, NO SHIP",
+      "status": "refuted",
       "stream": "stream_00",
-      "verified_level": "VERIFICADO — FIX_SPEC_730.md tabla Fix2: 3 palabras con VA/file_off/old/new; movz #0x8ca0(36000)→#0x7d00(32000); copia fw730_streams/stream_00_fixed.bin, sha parcheado 28fd18d0. stream_00 VA base 0x1421000, dat_off 0x300274, sha base a32a90b7.",
-      "menu": "Sin item de menu en estos docs; es parche fijo al boot, no seleccionable (ON permanente). No hay menu Fujifilm documentado aqui.",
-      "words": [
+      "verified_level": "REFUTADO (2 workflows adversariales 2026-12 + verificado en disco esta sesion). Los 36000 NO son '36 ms': son 360.00 grados en centigrados dentro de la tarea ThreadX 'levelsens' (string nombre @0x1c2f4c0, entry 0x1701a10): movz #0x8ca0(36000) + sub w0,w21,w0 = 360deg-angulo, con wrap +36000 si <0 y modulo-36000 (reciproco 0x7482296b asr#46). Hay 5 sitios 36000 en stream_00 (0x2e11fc/0x2e1394/0x2e14a0/0x2e14c0/0x2e1888; ver tools/verify_fix2.py); este parche tocaba solo 3 -> inyecta sesgo de ~40deg y CORROMPE el nivel electronico, CERO efecto en AF. La cadencia de medicion AF es sensor/ISP/PDAF-frame-clocked (msg 0x17d1 por cuadro; 0x17dd es callback de SW sin caller estatico; toda tarea AF/lente bloquea con receive timeout -1); NO existe constante de timing/cadencia parcheable en ARM. Bytes viejos confirmados en disco: 52919415 @0x2e11fc y 0x2e14a0, 52919400 @0x2e14c0 = movz #0x8ca0, no un timer.",
+      "menu": "N/A — refutado, no es feature.",
+      "decision": "REFUTADO y archivado (Tony aprobo do-not-ship 2026-12-28). No montar. Se conserva el registro del byte-flip para no repetir la mala atribucion (36000us ~ '36 ms' era coincidencia con 360.00deg).",
+      "blocker": "REFUTADO — no montar. El 36000->32000 cambia 360.00deg->320.00deg en 'levelsens' (nivel/horizonte), no toca AF. Para subir mediciones AF la unica palanca ARM real es Fix1 (gate de descarte); el paso de timing 'Fix2 36->32ms' del X-S20 NO es un literal ARM parcheable aqui.",
+      "words_refuted": [
         {
           "file_off": "0x2e11fc",
           "va": "0x17021fc",
           "old": "0x52919415",
-          "new": "0x528fa015",
-          "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00 (36000->32000); bytes LE 15 a0 8f 52"
+          "new_descartado": "0x528fa015",
+          "asm": "movz w21,#0x8ca0 (=360.00deg centigrados) — NO tocar (angulo levelsens)"
         },
         {
           "file_off": "0x2e14a0",
           "va": "0x17024a0",
           "old": "0x52919415",
-          "new": "0x528fa015",
-          "asm": "movz w21,#0x8ca0 -> movz w21,#0x7d00; bytes LE 15 a0 8f 52"
+          "new_descartado": "0x528fa015",
+          "asm": "movz w21,#0x8ca0 (=360.00deg) — NO tocar"
         },
         {
           "file_off": "0x2e14c0",
           "va": "0x17024c0",
           "old": "0x52919400",
-          "new": "0x528fa000",
-          "asm": "movz w0,#0x8ca0 -> movz w0,#0x7d00; bytes LE 00 a0 8f 52"
+          "new_descartado": "0x528fa000",
+          "asm": "movz w0,#0x8ca0 (=360.00deg) — NO tocar"
         }
       ],
       "hook_points": [
-        "stream_00 (lenscom), VA base 0x1421000",
-        "VA 0x17021fc / 0x17024a0 / 0x17024c0"
-      ],
-      "caveat": "Byte-flips verificados contra el stream, pero el EFECTO AF no es validable en emulador (openfugaku no modela foco) ni quedo cerrado en estatico; aun NO hay tarjeta SD construida ni boot-validada (ver item sd_card_build). El video de edvardrants (dato externo, NO verificacion nuestra) corrobora solo el timing (42ms=1/24s; ~15->24 mediciones/s). Solo prueba real = camara (riesgo brick)."
+        "stream_00 tarea 'levelsens' entry 0x1701a10, string nombre 0x1c2f4c0",
+        "5 sitios 36000: VA 0x17021fc / 0x1702394 / 0x17024a0 / 0x17024c0 / 0x1702888"
+      ]
     },
     {
       "id": "fix1_gate",
       "name": "AF gate: no descartar medicion (Fix 1)",
       "status": "active",
       "stream": "stream_01",
-      "verified_level": "VERIFICADO (ubicacion/bytes) — FIX_SPEC_730.md tabla Fix1 + RE_AF.md: VA 0x3448360 / file_off 0x77e360, b.eq 0x344837c -> nop; copia fw730_streams/stream_01_fixed.bin, sha parcheado 9a356f38. Gate localizado por ancla unica 'mov x5,#0x2cc; mov w4,#2; mov w3,#0x800' en file_off 0x77e3b8, gate = ancla-0x58. stream_01 VA base 0x2cca000, dat_off 0x840274, sha base 86c8c9f0.",
+      "verified_level": "VERIFICADO (ubicacion/bytes) en 7.31 — gate b.eq en VA 0x3448504 / file_off 0x77e504 (word 0x540000e0, bytes e0 00 00 54; target b.eq = 0x3448520). Confirmado byte-a-byte en disco esta sesion contra el stream 7.31 (00840060.bin, sha256 d226505b...). Gate localizado por ancla unica 'mov x5,#0x2cc; mov w4,#2; mov w3,#0x800' en file_off 0x77e55c, gate = ancla-0x58. En 7.30 estaba en 0x77e360 (en 7.31 ese offset es 'mov x2,#0x24', por eso el offset viejo NO sirve en 7.31). stream_01 VA base 0x2cca000, dat_off 0x840060, sha base 7.31 d226505b; sha256 parcheado (stream_01+Fix1) 171fb878.",
       "menu": "Sin item de menu en estos docs; parche fijo al boot (ON permanente), no seleccionable. No hay menu Fujifilm documentado aqui.",
       "words": [
         {
-          "file_off": "0x77e360",
-          "va": "0x3448360",
+          "file_off": "0x77e504",
+          "va": "0x3448504",
           "old": "0x540000e0",
           "new": "0xd503201f",
-          "asm": "b.eq 0x344837c -> nop; bytes LE 1f 20 03 d5"
+          "asm": "b.eq 0x3448520 -> nop; bytes LE 1f 20 03 d5"
         }
       ],
       "hook_points": [
         "af_task_main @ VA 0x3447c48 (pump ThreadX, cola 0x65)",
         "AF context base VA 0x4b13620 (x19)",
-        "msg 0x17dd -> handler 0x3448324 (MEDICION/defocus)",
-        "gate NOP @ VA 0x3448360 / file_off 0x77e360",
-        "ancla @ file_off 0x77e3b8"
+        "msg 0x17dd -> handler 0x34484c8 (MEDICION/defocus)",
+        "gate NOP @ VA 0x3448504 / file_off 0x77e504 (7.31)",
+        "ancla 'mov x5,#0x2cc' @ file_off 0x77e55c (7.31)",
+        "bloque invalidacion/descarte @ 0x344854c; fall-through que CONSERVA @ 0x3448508"
       ],
-      "caveat": "CAVEAT DE POLARIDAD (exigido por el usuario): el doc dice que la polaridad del b.eq CONTRADICE la etiqueta 'no descartar' — el NOP en este sitio podria FORZAR la ruta de descarte (lo opuesto al nombre). Efecto INCIERTO en ambas direcciones; conflicto sin resolver con el video de edvardrants (dato externo), que describe Fix1 como 'evitar' el descarte. No asumir que 'mejora el AF': seria atribucion sin evidencia. Requiere trazar flujo de control (disasm) y/o prueba en camara ANTES de shippear. Ademas, tarjeta SD aun no construida ni boot-validada."
+      "caveat": "POLARIDAD RESUELTA (juez adversarial 2026-12, por flujo de control sobre 7.31): NOP = CONSERVA la medicion (es lo correcto). El b.eq (estado==2 = 'lente se movio') ruteaba al bloque de INVALIDACION 0x344854c (escribe constantes 2/0x800 a los 5 puntos); el fall-through 0x3448508 solo incrementa el hold-counter y conserva. NOP = nunca invalida = conserva (coincide con el Fix1 del X-S20: recupera los descartes por lente-en-movimiento, ~15->~20 med/s). OJO: 2 de 4 agentes leyeron la polaridad al reves y propusieron un branch incondicional 0x14000007 que DESCARTARIA TODO -> NO shippear esa variante. Por el split, la prueba en camara del NOP unico es tambien el chequeo decisivo de polaridad. El efecto AF NO es validable en emulador (no modela foco) ni en estatico; la SD-boot aun NO esta empaquetada ni boot-validada. Unica prueba del efecto = camara real (con tarjeta de recuperacion; riesgo brick)."
     },
     {
       "id": "shutter_display_angle",
