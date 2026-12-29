@@ -99,6 +99,28 @@ de LUT en el banco de RAM.
   NO un byte-flip como Fix1/Fix2). Con los offsets del drive se cablea en la lista de parches SD-boot y se exporta la
   tabla a sus unidades. Verificar en cámara (overshoot, suavidad, que no "cace" de más).
 
+## 8. Estabilización "operador virtual" (handheld / celular) — IDEA NUEVA, sin RE aún
+- **Qué es (decisión de Tony):** un modo de IS **completamente nuevo**, el **inverso del IS Boost** (que clava
+  el cuadro para uso en tripié). En vez de cancelar el movimiento, **inyecta deriva orgánica a propósito**: el
+  encuadre se desplaza/flota dinámicamente como grabación de celular/handheld — micro-paneos, "respiración",
+  leve rotación — un **operador virtual**. No es Boost, no es anti-shake: es pro-shake controlado y bonito.
+- **Mecánica candidata (INFERIDO, sin RE todavía):**
+  - **(a) Vía crop digital — preferida, software-only:** reutilizar el margen de sobremuestreo (open-gate / 6K→4K,
+    o 4K→FHD, tienen píxeles de sobra) para **reposicionar la ventana de salida cada cuadro** siguiendo un camino
+    procedural de baja frecuencia (ruido 1/f / Perlin) + micro-rotación/escala. Es el **EIS/DIS al revés**: la
+    cámara ya mueve el crop para *cancelar* temblor; aquí se dirige el **mismo mecanismo** para *añadirlo*. Encaja
+    con la arquitectura (todo en SD, parche en RAM; sin tope-HW).
+  - **(b) Vía IBIS:** manejar los actuadores de sensor-shift con un perfil de movimiento sintético en vez de la
+    señal de cancelación del giroscopio. Más arriesgado (mecánico, recorrido limitado, el lazo del giro pelea
+    contra él). Menos preferida; (a) es la vía realista.
+- **Controles (requisito de menú on/off):** on/off + intensidad + velocidad/frecuencia + carácter (p.ej.
+  "caminata" vs "respiración" vs "mano quieta"); default **off**. Preset-able más adelante.
+- **Pendiente de RE:** localizar en la ruta de video el **inyector de offset de crop del DIS/EIS** (probable cerca
+  de `recmvrReccRoute 0x3185f4c` / etapa RESZ / CREATE_VDC, donde se define la ventana de lectura→salida) y dónde
+  se escribe el offset de ventana **por cuadro**; inyectar ahí el camino procedural. Prototipable primero como
+  desplazamiento de encuadre en el harness (puro movimiento del crop sobre un plano sobremuestreado) antes de
+  tocar firmware. Anclar a 7.31.
+
 ## RE resuelta (antes stub)
 - **AF:** mapeado (ver [`RE_AF.md`](RE_AF.md)) — af_task_main 0x3447c48, context 0x4b13620; + caveat de Fix1.
 - **Streams:** enumerados y decodificados todos (ver [`RE_STREAMS.md`](RE_STREAMS.md)) — 4 method4 + kernel + recursos.
