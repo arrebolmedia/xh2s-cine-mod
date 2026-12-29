@@ -1,20 +1,20 @@
 {
   "mod": "xh2s-cine-mod",
-  "firmware": "7.31",
+  "firmware": "7.30",
   "dat": "FWUP0027.DAT",
-  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (loader FJMODP01 + payload); el DAT NO se reescribe. file_off = VA - base del stream. STATUS: 'active' = montable; 'refuted' = refutado, NO shippear (se conserva el registro); 'pending_payload'/'pending_re'/'design_only' = declarado, aun no montable; 'hw_cap' = tope de HW. MIGRACION 7.30->7.31 (2026-12-28): DAT 7.31 (os=6, sha256 098270b2...). Fix1 RE-ANCLADO a 7.31 (gate 0x77e504; en 7.30 era 0x77e360). Fix2 REFUTADO. ADVERTENCIA: las DEMAS features aun llevan VAs/offsets de 7.30 y REQUIEREN RE-ANCLAJE a 7.31 antes de montarse (base VAs sin cambio 7.30->7.31, pero no verificado por-feature; dat_off SI cambio). Solo fix1_gate esta verificado contra el stream 7.31.",
+  "note": "Lista de parches del mod, loader-agnostica. TODO se aplica en RAM al boot via SD (vehiculo abierto openfugaku sd-boot-v1-startup --ram-patches + trampolin section4; sin FUJIMOD.BIN cerrado); el DAT NO se reescribe. file_off = VA - base del stream. STATUS: 'active' = montable; 'refuted' = refutado, NO shippear (se conserva el registro); 'pending_payload'/'pending_re'/'design_only' = declarado, aun no montable; 'hw_cap' = tope de HW. TARGET = 7.30 (camara de Tony; Fujifilm ya solo sirve 7.31, pero la camara esta en 7.30 y el vehiculo/emulador abiertos soportan 7.30). DAT 7.30 FWUP0027.DAT sha256 87c566c1...b13f731b. Fix1 en 7.30: gate file_off 0x77e360 / VA 0x3448360 (en 7.31 era 0x77e504; el word del gate es byte-identico entre versiones). Fix2 REFUTADO. Todas las features llevan VAs/offsets de 7.30.",
   "streams": {
     "stream_00": {
-      "dat_off": "0x300060",
+      "dat_off": "0x300274",
       "base_va": "0x1421000",
       "role": "OS / lenscom",
-      "sha256": "71ec9ca0ba739eb02ccedae464094bf68c5e0e94f709f7cab9319e01c750a895"
+      "sha256": "a32a90b7efefaebcf3b9c3f076cb23f82c1f4dda45bf828a024487fc0fb06c16"
     },
     "stream_01": {
-      "dat_off": "0x840060",
+      "dat_off": "0x840274",
       "base_va": "0x2cca000",
       "role": "app / tarea AF",
-      "sha256": "d226505b59fe43d487999b12ca33bef05b413ff46fab0ae94450d5337fb02a23"
+      "sha256": "86c8c9f01ae6840f791bffea050e8442ff9e967b6b7cbbb7f9d8141dd41d764f"
     }
   },
   "features": [
@@ -60,26 +60,26 @@
       "name": "AF gate: no descartar medicion (Fix 1)",
       "status": "active",
       "stream": "stream_01",
-      "verified_level": "VERIFICADO (ubicacion/bytes) en 7.31 — gate b.eq en VA 0x3448504 / file_off 0x77e504 (word 0x540000e0, bytes e0 00 00 54; target b.eq = 0x3448520). Confirmado byte-a-byte en disco esta sesion contra el stream 7.31 (00840060.bin, sha256 d226505b...). Gate localizado por ancla unica 'mov x5,#0x2cc; mov w4,#2; mov w3,#0x800' en file_off 0x77e55c, gate = ancla-0x58. En 7.30 estaba en 0x77e360 (en 7.31 ese offset es 'mov x2,#0x24', por eso el offset viejo NO sirve en 7.31). stream_01 VA base 0x2cca000, dat_off 0x840060, sha base 7.31 d226505b; sha256 parcheado (stream_01+Fix1) 171fb878. VALIDADO EN EMULADOR (openfugaku/Unicorn, engine=unicorn + cpu-backend dynarmic, 2026-12-29): stock 7.30 llega a live-view Movie (REC standby, H.264 LongGOP 4K59.94); con Fix1 por poke (NOP en RAM 0x3448360 = gate 7.30, word 0x540000e0 byte-identico al gate 7.31) el firmware llega a la MISMA pantalla (screenshot pixel-identico, 8 frames nonblack, frontier vacio, sin crash) con el NOP confirmado residente por --dump (bytes 1f 20 03 d5). El gate 7.31 (0x77e504) y su contexto (3f08 0071 / e000 0054 / 610e 4091 / 2020 5039) son byte-identicos al gate 7.30 volcado del emulador -> la boot-safety transfiere. 7.31 NO cold-booteable en openfugaku: el loader cambio ~88% entre 7.30 y 7.31 (handoff EL3->EL1 distinto; pc 0x5847c: 7.30=0x580006e1 vs 7.31=0xb9404fe2) y el catalogo openfugaku solo trae xh2s-730; el loader que difiere NO toca stream_01 (el gate AF), por eso la prueba 7.30 aplica al Fix1 7.31.",
+      "verified_level": "VERIFICADO (ubicacion/bytes) en 7.30 — gate b.eq en VA 0x3448360 / file_off 0x77e360 (word 0x540000e0, bytes e0 00 00 54; target b.eq = 0x344837c). Confirmado byte-a-byte contra el stream_01 7.30 (dat_off 0x840274, base VA 0x2cca000, sha256 86c8c9f01ae6840f791bffea050e8442ff9e967b6b7cbbb7f9d8141dd41d764f); sha256 parcheado (stream_01+Fix1) 9a356f38. Gate localizado por ancla unica 'mov x5,#0x2cc; mov w4,#2; mov w3,#0x800' en file_off 0x77e3b8, gate = ancla-0x58. (En 7.31 el gate estaba en 0x77e504; el word del gate y su contexto son byte-identicos, por eso el analisis de polaridad hecho sobre 7.31 transfiere a 7.30.) VALIDADO EN EMULADOR (openfugaku/Unicorn, engine=unicorn + cpu-backend dynarmic, 2026-12-29): stock 7.30 llega a live-view Movie (REC standby, H.264 LongGOP 4K59.94); con Fix1 por poke (NOP en RAM 0x3448360, word 0x540000e0 -> 0xd503201f) el firmware llega a la MISMA pantalla (screenshot pixel-identico, 8 frames nonblack, frontier vacio, sin crash), NOP confirmado residente por --dump (bytes 1f 20 03 d5). NOTA CLAVE: la ENTREGA por tarjeta NO es validable en el emulador para xh2s-730 (bootea del .DAT via SetupHandoff; ffboot/marble_init nunca llegan a DRAM) -> en emulador solo quedan validados boot-safety y efecto-del-NOP; la entrega por tarjeta solo se valida en camara real.",
       "menu": "Sin item de menu en estos docs; parche fijo al boot (ON permanente), no seleccionable. No hay menu Fujifilm documentado aqui.",
       "words": [
         {
-          "file_off": "0x77e504",
-          "va": "0x3448504",
+          "file_off": "0x77e360",
+          "va": "0x3448360",
           "old": "0x540000e0",
           "new": "0xd503201f",
-          "asm": "b.eq 0x3448520 -> nop; bytes LE 1f 20 03 d5"
+          "asm": "b.eq 0x344837c -> nop; bytes LE 1f 20 03 d5"
         }
       ],
       "hook_points": [
         "af_task_main @ VA 0x3447c48 (pump ThreadX, cola 0x65)",
         "AF context base VA 0x4b13620 (x19)",
-        "msg 0x17dd -> handler 0x34484c8 (MEDICION/defocus)",
-        "gate NOP @ VA 0x3448504 / file_off 0x77e504 (7.31)",
-        "ancla 'mov x5,#0x2cc' @ file_off 0x77e55c (7.31)",
-        "bloque invalidacion/descarte @ 0x344854c; fall-through que CONSERVA @ 0x3448508"
+        "msg 0x17dd -> handler 0x3448324 (MEDICION/defocus)",
+        "gate NOP @ VA 0x3448360 / file_off 0x77e360 (7.30)",
+        "ancla 'mov x5,#0x2cc' @ file_off 0x77e3b8 (gate = ancla-0x58)",
+        "bloque invalidacion/descarte en la ancla @ VA 0x34483b8; fall-through que CONSERVA @ 0x3448364"
       ],
-      "caveat": "POLARIDAD RESUELTA (juez adversarial 2026-12, por flujo de control sobre 7.31): NOP = CONSERVA la medicion (es lo correcto). El b.eq (estado==2 = 'lente se movio') ruteaba al bloque de INVALIDACION 0x344854c (escribe constantes 2/0x800 a los 5 puntos); el fall-through 0x3448508 solo incrementa el hold-counter y conserva. NOP = nunca invalida = conserva (coincide con el Fix1 del X-S20: recupera los descartes por lente-en-movimiento, ~15->~20 med/s). OJO: 2 de 4 agentes leyeron la polaridad al reves y propusieron un branch incondicional 0x14000007 que DESCARTARIA TODO -> NO shippear esa variante. Por el split, la prueba en camara del NOP unico es tambien el chequeo decisivo de polaridad. El efecto AF NO es validable en emulador (no modela foco) ni en estatico. La BOOT-SAFETY del parche SI esta validada en emulador (7.30, gate byte-identico al 7.31: stock y +Fix1 llegan a la misma live-view, NOP residente confirmado por dump). Pendiente: empaquetar la SD-boot FJMODP01 (aun NO construida). Unica prueba del efecto AF y de la POLARIDAD = camara real (con tarjeta de recuperacion; riesgo brick)."
+      "caveat": "POLARIDAD RESUELTA (juez adversarial 2026-12, por flujo de control; el word del gate y su contexto son byte-identicos entre 7.30 y 7.31, asi que el analisis transfiere): NOP = CONSERVA la medicion (es lo correcto). El b.eq (estado==2 = 'lente se movio') ruteaba al bloque de INVALIDACION (ancla 'mov x5,#0x2cc...' @ VA 0x34483b8, escribe constantes 2/0x800); el fall-through @ 0x3448364 solo incrementa el hold-counter y conserva. NOP = nunca invalida = conserva (coincide con el Fix1 del X-S20: recupera los descartes por lente-en-movimiento, ~15->~20 med/s). OJO: 2 de 4 agentes leyeron la polaridad al reves y propusieron un branch incondicional 0x14000007 que DESCARTARIA TODO -> NO shippear esa variante. Por el split, la prueba en camara del NOP unico es tambien el chequeo decisivo de polaridad. El efecto AF NO es validable en emulador (no modela foco) ni en estatico; la BOOT-SAFETY del parche SI (7.30). La ENTREGA por tarjeta NO es validable en emulador (xh2s-730 bootea del .DAT) -> validar en camara real. Vehiculo: sd-boot-v1-startup --ram-patches + trampolin section4 (preloaded_ram_edits); cartas 'check' escalonadas + recuperacion DISP/BACK stock listas. Unica prueba del efecto AF y de la POLARIDAD = camara real (riesgo brick)."
     },
     {
       "id": "shutter_display_angle",
@@ -388,11 +388,11 @@
       "id": "sd_card_build",
       "name": "Arquitectura — hornear streams parcheados en imagen SD 7.30 (FJMODP01 + loader) y boot-validar",
       "verified_level": "VERIFICADO (vehiculo) — FIX_SPEC_730.md 'Estado del vehiculo': boot 7.30 stock Y 7.30+Fix1 VALIDADOS en openfugaku/Unicorn esta sesion (2026-12-29): ambos llegan a live-view Movie (REC standby), el parche NO rompe el arranque (screenshots + --dump del NOP residente 1f 20 03 d5). REQUIERE engine=unicorn (hypervisor es solo-macOS) + cpu-backend dynarmic. DAT 7.30 oficial bajado via 'firmware fetch' (sha 87c566c1). Solo Fix1 shippable (Fix2 refutado). LIMITE: 7.31 NO cold-booteable en openfugaku (loader ~88% distinto a 7.30, handoff EL3->EL1 cambiado; catalogo solo xh2s-730) -> boot-validacion directa de 7.31 no posible aqui, pero el loader que difiere NO toca stream_01, asi que la prueba 7.30 aplica al Fix1. Loader SD-boot FJMODP01 (justjake/fujimod) + payload aun por empaquetar/boot-validar. DAT 7.30 FWUP0027.DAT (sha 87c566c1...b13f731b, 110,302,568 B) NO se toca.",
-      "blocker": "Pendiente: 1) construir la tarjeta SD para 7.31 (firmware de la camara) horneando el stream_01 parcheado (Fix1 @0x77e504) via interprete FJMODP01 + loader abiertos (el DAT 7.31 NO se reescribe; el parche se aplica en RAM al boot); 2) [HECHO en 7.30] boot-validar el parche en openfugaku -> stock y +Fix1 llegan a live-view; 7.31 no cold-booteable (ver verified_level); 3) prueba en camara real 7.31 (riesgo de brick; unico modo de validar el efecto AF y la polaridad). El mod CINE cerrado (AF.part) NO se usa.",
+      "blocker": "Pendiente: 1) [HECHO] vehiculo de entrega RESUELTO = via abierta openfugaku sd-boot-v1-startup --ram-patches (+ trampolin section4 preloaded_ram_edits para el gate; sin FUJIMOD.BIN cerrado). openfugaku marca xh2s-730 can_build=false (faltan 2 bindings: stock-updater acceptance y 'no unique aligned AArch64 reset register-clear sequence') -> las cartas se construyen con receta manual (recipe_xh2s_final.json); 2) [HECHO] boot-validar el parche en openfugaku -> stock y +Fix1 llegan a live-view (7.30). LIMITE: el emulador NO verifica la ENTREGA por tarjeta en xh2s-730 (bootea del .DAT via SetupHandoff) -> solo la camara real valida la entrega; 3) [EN CURSO] cartas 'check' escalonadas stock (AfterCardInit/AfterSetup/AfterCrc, ISO+REC al encender, lampara verde) para validar el vehiculo en camara sin parche + tarjeta de recuperacion DISP/BACK stock (sha 87c566c1); 4) hornear la carta con Fix1 (stream_01 parcheado @0x77e360) y prueba en camara real 7.30 (riesgo de brick; unico modo de validar el efecto AF y la polaridad). El mod CINE cerrado (AF.part) NO se usa.",
       "hook_points": [
         "streams decodificados method4 (XOR 0xff + LZ)",
-        "stream_00 dat_off 0x300060 / VA 0x1421000 (7.31; 7.30 era 0x300274)",
-        "stream_01 dat_off 0x840060 / VA 0x2cca000 (7.31; 7.30 era 0x840274)",
+        "stream_00 dat_off 0x300274 / VA 0x1421000 (7.30)",
+        "stream_01 dat_off 0x840274 / VA 0x2cca000 (7.30)",
         "mapeo stream-decodificado -> archivos de tarjeta via FJMODP01"
       ]
     }
