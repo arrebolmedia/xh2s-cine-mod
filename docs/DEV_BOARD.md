@@ -129,6 +129,24 @@ de LUT en el banco de RAM.
 - **Movie-M real en el emulador** por Q-menú (para confirmar el builder del readout en video) + glifo "°".
 - **Confirmar Fix1 en cámara** (su efecto AF es estáticamente incierto).
 - ~~Reescribir verify_fix1.py/find_fix1.py contra 7.30~~ ✅ hecho: reescritos como verificación de bytes (sin capstone) contra 7.30; gate verificado en file_off 0x77e360 (VA 0x3448360), ancla única en 0x77e3b8 (gate = ancla−0x58).
-- **Tarjeta SD-boot:** hornear imagen 7.30 parcheada y boot-validarla (hasta ahora solo el 7.30 stock).
+- **Tarjeta SD-boot — vehículo RESUELTO (2026-12-29):** la entrega va por la vía ABIERTA de openfugaku
+  `sd-boot-v1-startup --ram-patches` (hornea RamPatches en RAM al boot). Para el gate AF, que vive en section4
+  (NO en la región de reset), vía el trampolín `preloaded_ram_edits`: hook 0x2c94 `bl 0x2f3c` → stub en 0x1fbc
+  → NOP del gate 0x3448360 **después** del DMA de section4. **No** se usa el `FUJIMOD.BIN` cerrado de
+  fujimodcine (su vía V2 = `marble_init` + `FUJIMOD.BIN` + `AF730A/B.CFG`; clean-room: no copiamos su payload).
+  - **openfugaku marca xh2s-730 `can_build:false`** (faltan 2 bindings: «version-independent stock updater
+    acceptance» y «XP5 setup/header: no unique aligned AArch64 reset register-clear sequence»). Las cartas se
+    construyen con la RECETA MANUAL (`recipe_xh2s_final.json`), que salta esos bindings → la aceptación en
+    cámara real **no** está probada.
+  - **El emulador NO verifica la ENTREGA por tarjeta en xh2s-730:** bootea del `.DAT` vía SetupHandoff, así que
+    ffboot/marble_init nunca llegan a DRAM. Solo la cámara real valida la entrega. (El efecto del NOP y la
+    boot-safety SÍ se validaron por poke en el emulador; la entrega por tarjeta no.)
+  - **Facts físicos (del catálogo):** entrar a SD-boot = mantener **ISO + REC** al encender; hay lámpara verde
+    de arranque. Cartas «check» escalonadas stock (`AfterCardInit`/`AfterSetup`/`AfterCrc`, harness
+    `xh2s_check.rs`) validan el vehículo sin escribir flash (boot a RAM, `prepare_installed_flash=false`).
+    Recuperación = **DISP/BACK** + `FWUP0027.DAT` stock (sha256 87c566c1…b13f731b) → reflash a 7.30 stock.
+  - **Pendiente:** probar las check cards en la cámara (ISO+REC, leer la lámpara); si pasan, hornear la carta
+    con Fix 1 (`--ram-patches` + trampolín) y validar en cámara — único modo de probar el efecto AF y la
+    polaridad; riesgo de brick (de ahí la carta de recuperación).
 - **S-curve (default del mod):** diseño listo; falta RE del drive de foco para inyectar el perfil y cablearlo en la
   lista SD-boot junto a Fix1/Fix2 (ver sección 7).
