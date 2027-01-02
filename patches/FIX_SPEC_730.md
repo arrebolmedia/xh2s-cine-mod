@@ -1,7 +1,8 @@
-# X-H2S 7.30 — Spec de parches AF (Fix 1 + Fix 2), re-derivado y verificado
+# X-H2S 7.30 — Spec de parches AF — Fix 1 (AF gate, polaridad corregida) · Fix 2 REFUTADO (no es AF)
 
 Objetivo: mod limpio sobre **7.30** (cámara de Tony en 7.30; vehículo/emulador abiertos
-soportan 7.30). Solo los dos fixes de AF, sin nada de fujimodcine/CINE.
+soportan 7.30). Sin nada de fujimodcine/CINE. **Nota:** solo **Fix 1** resultó ser un fix de AF;
+**Fix 2 fue REFUTADO** (es el ángulo del nivel electrónico, no timing de AF — ver abajo).
 
 - DAT 7.30: `FWUP0027.DAT`, sha256 `87c566c1…b13f731b`, 110,302,568 B (de los archivos de Tony;
   Fujifilm ya solo sirve 7.31).
@@ -10,20 +11,30 @@ soportan 7.30). Solo los dos fixes de AF, sin nada de fujimodcine/CINE.
   - stream_01 (app, tarea AF): dat_off 0x840274, VA base **0x2cca000**, sha `86c8c9f0…` ✅
 
 > ⚠️ Lo que está verificado es la **codificación y ubicación** de los parches sobre 7.30.
-> El **efecto de AF** NO es validable en emulador (openfugaku no modela foco) ni quedó cerrado
-> en estático. Solo se prueba el arranque; el efecto real = cámara/Ghidra.
+> El **efecto de AF de Fix 1** NO es validable en emulador (no modela foco) ni quedó cerrado en estático.
+> Solo se prueba el arranque; el efecto real = cámara.
 >
-> ⚠️⚠️ **CAVEAT FUERTE sobre Fix 1 (re-mapa de AF, ver docs/RE_AF.md):** el NOP vive en el handler de
-> medición AF (msg 0x17dd, VA 0x3448360). **La polaridad del `b.eq` contradice la etiqueta "no descartar":**
-> en este sitio, el NOP podría **forzar la ruta de descarte** (lo opuesto a lo que sugiere el nombre).
-> NO asumir que Fix 1 "mejora el AF" — eso sería atribución sin evidencia. Confirmar en cámara/Ghidra
-> antes de cualquier release.
+> ✅ **Fix 1 — polaridad CORREGIDA (panel adversarial 2027-01, ver docs/RE_AF.md):** la lectura vieja
+> ("el NOP fuerza el descarte") estaba **INVERTIDA**. El bloque de invalidación está DENTRO de la rama
+> STATE==2 que el NOP se salta → el NOP **elimina** la invalidación (mecanismo = *conservar* mediciones).
+> `0x34483f4` es un predicado de plausibilidad (sin store), no un consumidor. El efecto neto sobre el AF
+> sigue siendo **solo-cámara** (la invalidación es un filtro de outliers: conservar puede ayudar o meter
+> hunting). Dejar el NOP como está; **no** re-apuntarlo. NO afirmar "mejora el AF" sin A/B en cámara.
+>
+> ❌ **Fix 2 — REFUTADO (NO es un fix de AF):** `MOVZ #36000→#32000` toca el ángulo del **nivel
+> electrónico** (`levelsens`), no el timing de AF. 36000 = 360.00° en centigrados. **No aplicar.**
+> Registro conservado abajo solo para no repetir la mala atribución.
 
 ---
 
-## Fix 2 — Timing 36→32 ms (stream_00)  ✅ offsets IDÉNTICOS a 7.31
+## Fix 2 — ❌ REFUTADO: NO es timing de AF, es el ángulo del nivel electrónico (stream_00)
 
-La función lenscom es byte-idéntica entre 7.30 y 7.31 en estos sitios.
+**NO APLICAR.** 36000 (0x8ca0) = **360.00° en centigrados**, el módulo de wrap del ángulo del nivel
+electrónico (tarea `levelsens`, string VA 0x1c2f4c0), no un valor de timing. Probado 3 formas: módulo-36000
+por recíproco 0x7482296b + asr #46; `if(ángulo<0) ángulo+=36000`; reflexiones `360−ángulo` de atan2 sobre un
+acelerómetro de 3 ejes. Exactamente **5** sitios movz #36000, todos en ese código de ángulo; ninguno toca un
+timer. Parchear 36000→32000 corrompería el horizonte del nivel, **no** cambiaría el AF. El byte-flip de abajo
+queda **solo como registro** de la mala atribución (NO montar).
 
 | VA | file_off (stream_00) | reg | word viejo | word nuevo | bytes LE nuevos |
 |----|----------------------|-----|-----------|-----------|-----------------|
@@ -45,6 +56,11 @@ loop de invalidación), función idéntica instrucción por instrucción a la re
 | 0x3448360 | 0x77e360 | 0x540000e0 (`b.eq 0x344837c`) | 0xd503201f (`nop`) | 1f 20 03 d5 |
 
 Copia: `fw730_streams/stream_01_fixed.bin` (diff = ese 1 word). sha parcheado `9a356f38…`.
+
+**Mecanismo (corregido, ver docs/RE_AF.md):** el NOP **elimina** la invalidación de la rama STATE==2
+(estado = `*(ctx->[0x3468]+`**`0x169a0`**`)`; loop de invalidación = **5 iteraciones, slots 1..5, slot 0
+intacto**). `0x34483f4` es un predicado de plausibilidad, **no** un consumidor de medición. El byte/sitio es
+correcto y boot-safe; **dejarlo como está, no re-apuntar**. Efecto neto en AF = **solo-cámara** (A/B Fix 1 solo).
 
 ---
 

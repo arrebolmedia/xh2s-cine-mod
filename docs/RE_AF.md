@@ -11,35 +11,53 @@ Interés central del mod ("CINE AF"). Todo en stream_01 (app, VA base 0x2cca000)
 - **AF context — base VA 0x4b13620** (x19). Campos clave:
   - +0x3408 contador de descarte/hold de 1 byte (p.ej. =6 para soltar N cuadros).
   - +0x3460/+0x3468/+0x3478/+0x3488 sub-struct y punteros de handler.
-  - ctx->[0x3468]+0x149a0 = ESTADO AF (gated contra ==2).
-  - slot de medición: +0x2e = defocus signed-16; stride 0x2cc; +0x1c/+0x38 campos de invalidación por slot.
-- Umbral de aceptación de defocus: param **0x10ba1** ×100 vs |defocus|.
-- Invalidación/hold tras mover la lente: contador en **ctx+0x3408**.
+  - ctx->[0x3468]+**0x169a0** = ESTADO AF (gated contra ==2). **Corrección:** es 0x169a0
+    (`add x1,x0,#0x14,lsl#12` + `ldr w1,[x1,#0x29a0]` = 0x14000+0x29a0), **no** 0x149a0. Es un enum de
+    **fase de servo {0,1,2,4,5}** (escrito por una única función ~0x3457a00 desde el paquete de resultado);
+    ==2 = **fase de medición activa**, no un flag "lente en movimiento".
+  - slot de medición (stride 0x2cc, base = ctx->[0x3478]): **+0x2c = valor que consume el agregador**;
+    +0x2e = defocus signed-16 (lo lee el predicado del handler); +0x1c/+0x38 = flags de validez
+    (`+0x1c<=1` = válido; la invalidación escribe +0x1c=2 y +0x38=0x800, y **no** toca +0x2e).
+- Umbral de **plausibilidad** de defocus (NO de "aceptación/consumo"): param **0x10ba1** ×100 vs |defocus|.
+- **Consumo real de la medición (pub/sub, desacoplado del gate):** el handler publica **msg 0x17e6** →
+  **FN_E 0x344e734** → agregador **FN_AGG 0x344bcb4**, que descarta todo slot con `+0x1c>1` y lee la
+  medición en **+0x2c**; el productor (0x344b930) publica slots frescos con +0x1c=0.
+- Invalidación/hold tras medición implausible: contador en **ctx+0x3408** (=6) + invalidación de slots.
 - Ajustes AF por el dispatcher GET/SET por ID (0x14535ec / 0x14535c4).
 
-## ⚠️ CAVEAT sobre Fix1 (el parche núcleo del mod limpio)
-- Fix1 = NOP en **VA 0x3448360** (file_off 0x77e360): el `b.eq` que enrutaba STATE==2 al bloque de
-  evaluación de medición / invalidación post-move.
-- **La polaridad del branch CONTRADICE la etiqueta "no descartar":** el NOP, en este sitio, **fuerza la
-  ruta de descarte**, lo opuesto a lo que sugiere el nombre. El efecto real sobre el AF **NO es demostrable
-  estáticamente** y el emulador no valida foco.
-- **Acción:** confirmar en cámara (o en Ghidra con más contexto) ANTES de shippear. No dar por bueno que
-  Fix1 "mejora el AF" solo por el nombre — eso sería atribución sin evidencia.
+## ✅ Fix1 — polaridad CORREGIDA (mecanismo = conservar; efecto neto = solo cámara)
+- Fix1 = NOP en **VA 0x3448360** (file_off 0x77e360): el `b.eq` que enruta STATE==2 a la sub-rama de
+  evaluación de medición / invalidación.
+- **Polaridad (VERIFICADO; panel adversarial 2027-01, 9 agentes sobre el binario):** la lectura anterior
+  ("el NOP fuerza el descarte") estaba **INVERTIDA**. El bloque de invalidación vive **DENTRO** de la rama
+  STATE==2 que el NOP **se salta**; el fall-through (0x3448364) solo hace hold++ y sale. Por tanto el NOP
+  **elimina** la invalidación (mecanismo = *conservar* mediciones), **no** la fuerza.
+- **`0x34483f4` NO "acepta/consume" la medición:** es solo un **predicado de plausibilidad** (`ldrsh +0x2e`,
+  |defocus| vs param 0x10ba1×100, sin store ni forward) que enruta a salir o a invalidar. El consumo real
+  es el agregador FN_AGG 0x344bcb4 (vía msg 0x17e6), desacoplado del gate.
+- **Detalles verificados:** el loop de invalidación corre **5 iteraciones (slots 1..5; el slot 0 nunca se
+  invalida)**, escribe +0x1c=2 y +0x38=0x800, y **no** toca +0x2e.
+- **Efecto neto sobre el AF = NO decidible en estático** (2/3 jueces; el tercero lo da como "conserva" pero
+  admite que la valencia es dinámica). La invalidación que el NOP quita es un **filtro de outliers**
+  (|defocus| grande / fase equivocada): conservar esas mediciones puede **subir** mediciones/s (encaja con
+  el dato público 15.9→20.1, descartes 23-27%→0) **o** meter hunting/overshoot. El emulador no modela foco.
+- **Acción:** el NOP es boot-safe y está bien puesto — **dejarlo como está, NO re-apuntarlo**. NO afirmar que
+  "Fix1 mejora el AF": eso solo lo decide una **prueba A/B en cámara** (Fix1 solo, sujeto en movimiento).
+- **Residual estático:** queda sin cerrar del todo si los flags invalidados llegan al selector (un juez lo
+  confirma vía SLOT=*(ctx+0x3478); otro no pudo). No cambia la recomendación.
 
-### Conflicto de polaridad con un reporte externo (DATO, no verificación)
+### Reporte externo (DATO, no verificación) — conflicto RESUELTO
 - **Fuente:** video de YouTube de `edvardrants`, "Fujifilm autofocus is getting fixed, but not by Fuji".
-  Es el relato de un creador sobre mods de terceros; **no es verificación nuestra** y no se toma como tal.
-- **Lo que describe el video, y cómo cuadra con nuestra RE:**
-  - *Fix2 (timing):* "la cámara manda el último comando a los 36 de 42 ms del frame; adelantarlo a 32 ms
-    hace que la respuesta entre en el frame; pasa de ~15 a 24 mediciones/s en 24fps." **Coincide exacto**
-    con nuestro Fix2 (`MOVZ #36000→#32000` en stream_00; 42 ms = 1/24 s). Corroboración limpia.
-  - *Fix1 (medición):* "la cámara ya TIENE la medición y la TIRA porque el lente se movió en ese frame;
-    el fix hace que **NO la tire**." Ubicación coincide con nuestro sitio (STATE==2 = lente en movimiento).
-- **EL CONFLICTO:** el video describe Fix1 como *evitar* el descarte, pero nuestra lectura estática dice que
-  el NOP en 0x3448360 **fuerza** la ruta de descarte (ver arriba). Una de dos: (a) nuestra polaridad está
-  invertida (mala lectura del destino del `b.eq` / layout del bloque), o (b) la narración del video
-  simplifica el flujo real. **Sin resolver**: exige trazar el flujo de control (desensamblado) y/o prueba
-  empírica en cámara. Hasta entonces, el efecto de Fix1 queda INCIERTO en ambas direcciones.
+  Relato de un creador sobre mods de terceros; **no es verificación nuestra**.
+- *Fix1 (medición):* el video dice "la cámara ya TIENE la medición y la TIRA porque el lente se movió; el
+  fix hace que **NO la tire**." **Cuadra con la polaridad ya corregida:** mecanismo del NOP = *conservar*
+  (no tirar). El *conflicto* anterior (creíamos que el NOP forzaba el descarte) era por nuestra lectura
+  invertida; ya resuelto a favor de la dirección del video. El *efecto neto* sigue siendo solo-cámara.
+- *Fix2 (timing):* el video lo describe como ajuste de timing (36→32 ms). **REFUTADO:** ese `MOVZ
+  #36000→#32000` **no** es timing — 36000 = **360.00° en centigrados** de la tarea `levelsens` (nivel
+  electrónico), probado 3 formas (módulo-36000 por recíproco 0x7482296b; wrap +36000 si <0; reflexiones
+  360−ángulo de atan2 sobre acelerómetro de 3 ejes). Parchearlo corrompería el horizonte, no el AF. Ver
+  `patches/FIX_SPEC_730.md` y `mod/patches.json` (fix2_timing = refuted). **No shippear.**
 
 ## Nota de herramientas
 - `tools/verify_fix1.py` y `tools/find_fix1.py` **reescritos para 7.30** (verificación de bytes, sin capstone): gate en file_off 0x77e360 (VA 0x3448360), ancla `mov x5,#0x2cc;mov w4,#2;mov w3,#0x800` única en 0x77e3b8, gate = ancla−0x58.

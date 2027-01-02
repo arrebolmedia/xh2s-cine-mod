@@ -18,14 +18,16 @@ de las sims propias va por **parámetros de develop (override)** = puro parche d
 de LUT en el banco de RAM.
 
 ## 1. Mod limpio (parches de bytes) — parches VERIFICADOS, falta tarjeta
-- **Fix 2 (timing 36→32 ms, stream_00):** 3 sitios, idénticos a 7.31.
-  - file_off 0x2e11fc, 0x2e14a0: `15 94 91 52` → `15 a0 8f 52`
-  - file_off 0x2e14c0: `00 94 91 52` → `00 a0 8f 52`
+- **Fix 2 (timing 36→32 ms): ❌ REFUTADO — NO es AF.** Ese `MOVZ #36000→#32000` toca el ángulo del
+  **nivel electrónico** (`levelsens`): 36000 = 360.00° en centigrados, no timing (panel adversarial 2027-01
+  + `patches.json fix2_timing=refuted`). No aplicar. Byte-flip descartado conservado solo como registro.
 - **Fix 1 (gate, stream_01):** el gate se movió vs 7.31 (era 0x77e504).
   - file_off 0x77e360 (VA 0x3448360): `e0 00 00 54` (`b.eq`) → `1f 20 03 d5` (`nop`)
-  - ⚠️ **CAVEAT (ver RE_AF):** vive en el handler de medición AF (msg 0x17dd). La polaridad del branch
-    **contradice** la etiqueta "no descartar": el NOP podría **forzar** la ruta de descarte. El efecto real
-    NO es demostrable estáticamente — **confirmar en cámara antes de shippear**. No afirmar que "mejora el AF".
+  - ✅ **Polaridad CORREGIDA (ver RE_AF):** la lectura vieja ("el NOP fuerza el descarte") estaba INVERTIDA.
+    El bloque de invalidación está DENTRO de la rama STATE==2 que el NOP se salta → el NOP **elimina** la
+    invalidación (mecanismo = *conservar*). `0x34483f4` = predicado de plausibilidad, no consumidor. El
+    **efecto neto en AF = solo-cámara** (filtro de outliers: puede ayudar o meter hunting). Dejar el NOP como
+    está, no re-apuntar. No afirmar que "mejora el AF" sin A/B en cámara.
 - Detalle y verificación byte a byte en [`../patches/FIX_SPEC_730.md`](../patches/FIX_SPEC_730.md).
 - **Pendiente:** empaquetar la lista de parches en la SD y aplicarla **en RAM al boot** vía FJMODP01 + loader SD-boot;
   boot-validar la imagen **parcheada en RAM** (hasta ahora solo boot-validado el 7.30 **stock**). El DAT no se reescribe.
@@ -127,7 +129,7 @@ de LUT en el banco de RAM.
 
 ## Pendientes activos
 - **Movie-M real en el emulador** por Q-menú (para confirmar el builder del readout en video) + glifo "°".
-- **Confirmar Fix1 en cámara** (su efecto AF es estáticamente incierto).
+- **Confirmar Fix1 en cámara** (mecanismo = conservar, VERIFICADO; efecto neto AF = solo-cámara: A/B Fix1 solo, sujeto en movimiento, medir mediciones/s + tasa de descarte + hunting en saltos grandes de defocus).
 - ~~Reescribir verify_fix1.py/find_fix1.py contra 7.30~~ ✅ hecho: reescritos como verificación de bytes (sin capstone) contra 7.30; gate verificado en file_off 0x77e360 (VA 0x3448360), ancla única en 0x77e3b8 (gate = ancla−0x58).
 - **Tarjeta SD-boot — vehículo RESUELTO (2026-12-29):** la entrega va por la vía ABIERTA de openfugaku
   `sd-boot-v1-startup --ram-patches` (hornea RamPatches en RAM al boot). Para el gate AF, que vive en section4
