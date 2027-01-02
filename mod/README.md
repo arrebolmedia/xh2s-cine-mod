@@ -19,13 +19,13 @@ python3 -I tools/build_mod.py --patches mod/patches.json \
 
 | Función | Estado | Nota |
 |---|---|---|
-| AF timing 36→32 ms (Fix 2) | **active** (montado) | 3 words, verificado byte+disasm |
-| AF gate (Fix 1) | **active** (montado) | 1 word (NOP). ⚠️ polaridad sin confirmar en cámara |
+| AF timing 36→32 ms (Fix 2) | ❌ **refuted** (no shippear) | NO es AF: 36000=360.00° del nivel (`levelsens`), no timing |
+| AF gate (Fix 1) | **active** (montado) | 1 word (NOP). Mecanismo=conservar (VERIFICADO); efecto neto AF = solo-cámara |
 | Shutter Display (Speed/Angle) | pending_payload | RE completo + demo emulador; falta empaquetar trampolín |
 | Film sim propia + Color Chrome video | pending_payload | RE + prototipo; falta cablear override de params; sin validar en cámara |
 | S-curve focus pull | pending_re | diseño listo; falta RE del drive de foco (Ghidra local) |
 
-**Activos = Fix 1 + Fix 2** (los `AFfix`). El resto queda declarado en `patches.json` con su
+**Activo = Fix 1** (Fix 2 refutado, no es AF). El resto queda declarado en `patches.json` con su
 bloqueo, listo para montar en cuanto cierre su RE/empaquetado.
 
 ## Lo que falta para la tarjeta física real
@@ -35,5 +35,6 @@ bloqueo, listo para montar en cuanto cierre su RE/empaquetado.
 2. Boot-validar la imagen **parcheada en RAM** en el emulador (hasta ahora solo el 7.30 stock).
 3. Prueba en cámara real (único modo de validar el efecto de AF y la polaridad de Fix 1).
 
-⚠️ **Fix 1:** no afirmar que "mejora el AF". La polaridad del branch contradice la etiqueta;
-confirmar A/B en cámara antes de cualquier release.
+✅ **Fix 1 (polaridad corregida):** el NOP **elimina** la invalidación de la rama STATE==2 (mecanismo =
+conservar); `0x34483f4` es un predicado, no un consumidor. El **efecto neto en AF es solo-cámara** — no
+afirmar que "mejora el AF" sin A/B en cámara (Fix 1 solo). Dejar el NOP como está; no re-apuntar.
